@@ -1,0 +1,112 @@
+name: Telegram x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/telegram.yml']
+permissions:
+  contents: read
+concurrency: telegram-baseline-x64
+jobs:
+  telegram:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    env:
+      TD: be80088b699f1e9e3f1a1c1f9cc7302d97978441
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - name: Prepare hosted runner
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runners only' }
+          Remove-Item 'C:\Android\android-sdk','C:\ghcup','C:\vcpkg','C:\Program Files\LLVM','C:\Miniconda','C:\hostedtoolcache\windows\Go*','C:\hostedtoolcache\windows\PyPy*','C:\hostedtoolcache\windows\Ruby*','C:\hostedtoolcache\windows\Java_*' -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path "$env:USERPROFILE\TBuild\Libraries\win64" -Force
+          New-Item -ItemType Junction -Path TBuild -Target "$env:USERPROFILE\TBuild"
+          git config --global core.longpaths true
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config --global user.name 'github-actions[bot]'
+          Get-PSDrive C,D
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: telegramdesktop/tdesktop
+          ref: ${{ env.TD }}
+          path: TBuild/td
+          submodules: recursive
+          persist-credentials: false
+      - uses: Eden-CI/msvc-dev-cmd@1bd71f95d6f3d1b2b3395b335cc63bcdc90cf223
+        with:
+          arch: x64
+          sdk: '10.0.26100.0'
+          toolset: '14.44'
+      - name: Identify toolchain and verify upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C TBuild/td rev-parse HEAD)" = "$TD"
+          test -z "$(git -C TBuild/td status --porcelain)"
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
+          echo "KEY=win64-debug-v1-$TD-${VCToolsVersion}-${WindowsSDKVersion%\\}" >> "$GITHUB_ENV"
+      - name: Restore matching libraries and tools
+        id: deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            TBuild/ThirdParty
+            TBuild/Libraries/win64
+            TBuild/libraries.sha256
+          key: ${{ env.KEY }}
+      - name: Verify restored binaries
+        if: steps.deps.outputs.cache-hit == 'true'
+        shell: bash
+        working-directory: TBuild
+        run: sha256sum --quiet -c libraries.sha256
+      - name: Prepare dependencies
+        shell: cmd
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json
+          call TBuild\td\Telegram\build\prepare\win.bat skip-release silent || exit /b 1
+      - name: Trim build intermediates
+        shell: bash
+        working-directory: TBuild
+        run: |
+          bash td/Telegram/build/libraries_prune.sh Libraries/win64 tdesktop_rust/out -name '*.lib' -o -name '*.a' -o -name '*.dll' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
+          df -h .
+      - name: Build unmodified Telegram Desktop 7.5.4
+        working-directory: TBuild/td
+        shell: cmd
+        run: |
+          python .agents\skills\process-inbox\scripts\workspace.py build-wait
+          call Telegram\configure.bat -G "Ninja Multi-Config" -D TDESKTOP_API_TEST=ON -D CMAKE_CONFIGURATION_TYPES=Debug -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -D DESKTOP_APP_ENABLE_LTO=OFF || exit /b 1
+          python .agents\skills\process-inbox\scripts\workspace.py build-wait
+          cmake --build out --config Debug --target Telegram --parallel 2 || exit /b 1
+          if not exist out\Debug\Telegram.exe exit /b 1
+      - name: Hash all libraries and the executable
+        shell: bash
+        working-directory: TBuild
+        run: |
+          set -euo pipefail
+          find Libraries/win64 -type f \( -iname '*.lib' -o -iname '*.a' -o -iname '*.dll' \) -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > libraries.sha256
+          test -s libraries.sha256
+          sha256sum --quiet -c libraries.sha256
+          mkdir -p ../baseline
+          cp libraries.sha256 td/out/Debug/Telegram.exe ../baseline/
+          git -C td submodule status --recursive > ../baseline/submodules.txt
+          cd ../baseline
+          printf '%s\n%s\n' "$TD" "$KEY" > source.txt
+          sha256sum Telegram.exe libraries.sha256 submodules.txt source.txt > SHA256SUMS
+          wc -l libraries.sha256 >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.deps.outputs.cache-hit != 'true'
+        with:
+          path: |
+            TBuild/ThirdParty
+            TBuild/Libraries/win64
+            TBuild/libraries.sha256
+          key: ${{ env.KEY }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Telegram-7.5.4-x64-debug
+          path: baseline/
+          if-no-files-found: error
+          retention-days: 14
