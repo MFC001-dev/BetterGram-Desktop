@@ -44,6 +44,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_chat.h"
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+
+
 namespace HistoryView {
 namespace {
 
@@ -1047,7 +1051,8 @@ void WebPage::draw(QPainter &p, const PaintContext &context) const {
 			useColorIndex ? (colorIndex + 1) : 0)];
 	Ui::Text::ValidateQuotePaintCache(*cache, _st);
 	Ui::Text::FillQuotePaint(p, outer, *cache, _st);
-	if (backgroundEmojiData) {
+	const auto &settings = AyuSettings::getInstance();
+	if (!settings.simpleQuotesAndReplies() && backgroundEmojiData) {
 		ValidateBackgroundEmoji(
 			backgroundEmojiId,
 			colorCollectible,
@@ -1078,7 +1083,7 @@ void WebPage::draw(QPainter &p, const PaintContext &context) const {
 	}
 
 	if (_ripple) {
-		_ripple->paint(p, outer.x(), outer.y(), width(), &cache->bg);
+		_ripple->paint(p, outer.x(), outer.y(), width(), &cache->bg2);
 		if (_ripple->empty()) {
 			_ripple = nullptr;
 		}

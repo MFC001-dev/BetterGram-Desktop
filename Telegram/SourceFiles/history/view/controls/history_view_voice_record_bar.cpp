@@ -70,6 +70,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QGuiApplication>
 #include <QtGui/QInputMethod>
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+#include "boxes/abstract_box.h"
+
+
 namespace HistoryView::Controls {
 namespace {
 
@@ -3695,14 +3700,27 @@ void VoiceRecordBar::stopRecording(StopType type, bool ttlBeforeHide) {
 								? std::numeric_limits<int>::max()
 								: 0),
 						};
-						_sendVoiceRequests.fire({
-							.bytes = data.content,
-							//.waveform = {},
-							.duration = data.duration,
-							.options = options,
-							.video = true,
-							.outdated = outdated,
+						auto send = crl::guard(this, [=](
+								Fn<void()> &&close) {
+							_sendVoiceRequests.fire({
+								.bytes = data.content,
+								//.waveform = {},
+								.duration = data.duration,
+								.options = options,
+								.video = true,
+								.outdated = outdated,
+							});
+							close();
 						});
+						if (AyuSettings::getInstance().roundConfirmation()) {
+							_show->showBox(Ui::MakeConfirmBox({
+								.text = tr::ayu_ConfirmationRound(),
+								.confirmed = std::move(send),
+								.confirmText = tr::lng_send_button(),
+							}));
+						} else {
+							send([] {});
+						}
 					}
 				});
 			});
@@ -3726,13 +3744,26 @@ void VoiceRecordBar::stopRecording(StopType type, bool ttlBeforeHide) {
 					? std::numeric_limits<int>::max()
 					: 0),
 			};
-			_sendVoiceRequests.fire({
-				.bytes = _data.content,
-				.waveform = _data.waveform,
-				.duration = _data.duration,
-				.options = options,
-				.outdated = outdated,
+			const auto voice = _data;
+			auto send = crl::guard(this, [=](Fn<void()> &&close) {
+				_sendVoiceRequests.fire({
+					.bytes = voice.content,
+					.waveform = voice.waveform,
+					.duration = voice.duration,
+					.options = options,
+					.outdated = outdated,
+				});
+				close();
 			});
+			if (AyuSettings::getInstance().voiceConfirmation()) {
+				_show->showBox(Ui::MakeConfirmBox({
+					.text = tr::ayu_ConfirmationVoice(),
+					.confirmed = std::move(send),
+					.confirmText = tr::lng_send_button(),
+				}));
+			} else {
+				send([] {});
+			}
 		}));
 	}
 }
@@ -3843,16 +3874,37 @@ void VoiceRecordBar::requestToSendWithOptions(Api::SendOptions options) {
 				*outdated = peekTTLState();
 			});
 		}
-		_sendVoiceRequests.fire({
-			.bytes = _data.content,
-			.waveform = _data.waveform,
-			.duration = _data.duration,
-			.options = options,
-			.video = _recordingVideo,
-			.videoSource = _data.videoSource,
-			.outdated = [=] { return *deleted || *outdated; },
-			.preview = base::make_weak(_listen),
+		const auto data = _data;
+		const auto video = _recordingVideo;
+		const auto preview = base::make_weak(_listen);
+		auto send = crl::guard(this, [=](Fn<void()> &&close) {
+			_sendVoiceRequests.fire({
+				.bytes = data.content,
+				.waveform = data.waveform,
+				.duration = data.duration,
+				.options = options,
+				.video = video,
+				.videoSource = data.videoSource,
+				.outdated = [=] { return *deleted || *outdated; },
+				.preview = preview,
+			});
+			close();
 		});
+		const auto &settings = AyuSettings::getInstance();
+		const auto confirm = video
+			? settings.roundConfirmation()
+			: settings.voiceConfirmation();
+		if (confirm) {
+			_show->showBox(Ui::MakeConfirmBox({
+				.text = (video
+					? tr::ayu_ConfirmationRound()
+					: tr::ayu_ConfirmationVoice()),
+				.confirmed = std::move(send),
+				.confirmText = tr::lng_send_button(),
+			}));
+		} else {
+			send([] {});
+		}
 	}
 }
 

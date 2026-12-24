@@ -138,6 +138,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <limits>
 #include <QtCore/QMimeData>
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+#include "ayu/features/message_shot/message_shot.h"
+#include "base/unixtime.h"
+
+
 namespace HistoryView {
 
 namespace {
@@ -495,6 +501,10 @@ ChatWidget::ChatWidget(
 	) | rpl::on_next([=] {
 		confirmDeleteSelected();
 	}, _topBar->lifetime());
+	_topBar->messageShotSelectionRequest(
+	) | rpl::on_next([=] {
+		AyuFeatures::MessageShot::Wrapper(_inner, [=] { clearSelected(); });
+	}, _topBar->lifetime());
 	_topBar->forwardSelectionRequest(
 	) | rpl::on_next([=] {
 		confirmForwardSelected();
@@ -785,7 +795,9 @@ ChatWidget::ChatWidget(
 				}
 			}
 			if (action.options.scheduled) {
-				if (_topic) {
+				if (AyuSettings::ghost(&session()).isUseScheduledMessages()) {
+					_composeControls->cancelReplyMessage();
+				} else if (_topic) {
 					crl::on_main(this, [=, t = _topic] {
 						controller->showSection(
 							std::make_shared<HistoryView::ScheduledMemento>(t));
@@ -1596,9 +1608,11 @@ void ChatWidget::setupComposeControls() {
 		Data::CanSendAnythingValue(_peer),
 		std::move(replyThreadChanges),
 		std::move(topicClosedChanges),
-		_composeControls->editMsgIdValue()
+		_composeControls->editMsgIdValue(),
+		_bottom->isButtonActiveValue()
 	) | rpl::map([=](
 			const Main::FreezeInfo &info,
+			auto,
 			auto,
 			auto,
 			auto,
@@ -1606,6 +1620,10 @@ void ChatWidget::setupComposeControls() {
 			auto) {
 		if (_bottom->isButtonActive()) {
 			return Controls::WriteRestriction();
+		} else if (_bottom->isMuteUnmuteHidden()) {
+			return Controls::WriteRestriction{
+				.type = Controls::WriteRestrictionType::Hidden,
+			};
 		}
 		if (info) {
 			return Controls::WriteRestriction{
@@ -4922,7 +4940,7 @@ void ChatWidget::updateControlsGeometry() {
 			_composeControls->setFieldMaxHeight(
 				st::historyComposeFieldMaxHeight);
 		}
-		if (!bottomHeight) {
+		if (!bottomHeight && !_bottom->isMuteUnmuteHidden()) {
 			bottom -= _composeControls->heightCurrent();
 		}
 	}

@@ -25,10 +25,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_chat.h"
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+#include "ayu/features/message_shot/message_shot.h"
+
 #include <QtGui/QPainter>
 
 namespace HistoryView {
 namespace {
+
+constexpr auto kDeletedAnimationDuration = crl::time(500);
+constexpr auto kDeletedOpacity = 0.7;
 
 [[nodiscard]] bool IsHostedInstantViewMedia(not_null<const Element*> parent) {
 	return parent->Get<InstantViewMediaRuntime>() != nullptr;
@@ -74,7 +81,9 @@ GroupedMedia::GroupedMedia(
 	const std::vector<std::unique_ptr<Data::Media>> &medias)
 : Media(parent) {
 	for (const auto &media : medias | ranges::views::take(kMaxSize)) {
-		appendPart(media.get(), int(_parts.size()));
+		if (media) {
+			appendPart(media.get(), int(_parts.size()));
+		}
 	}
 
 	Ensures(!_parts.empty());
@@ -87,7 +96,7 @@ GroupedMedia::GroupedMedia(
 	const auto count = std::min(int(items.size()), kMaxSize);
 	for (auto i = 0; i != count; ++i) {
 		const auto item = items[i];
-		if (item->computeUnavailableReason().isEmpty()) {
+		if (item->media() && item->computeUnavailableReason().isEmpty()) {
 			appendPart(item->media(), i);
 		}
 	}
@@ -414,6 +423,22 @@ void GroupedMedia::draw(QPainter &p, const PaintContext &context) const {
 	const auto tagged = lookupSpoilerTagMedia();
 	auto fullRect = QRect();
 	const auto subpartHighlight = IsSubGroupSelection(highlight);
+
+	const auto perItemOpacityEnabled = AyuSettings::getInstance()
+		.semiTransparentDeletedMessages();
+	if (!perItemOpacityEnabled) {
+		for (const auto &part : _parts) {
+			part.deletedAnimation.stop();
+		}
+	}
+	const auto perItemDeletedOpacity = perItemOpacityEnabled
+		&& ranges::any_of(_parts, [](const Part &part) {
+			return part.item->isDeleted();
+		});
+	const auto elementDeletedOpacity = perItemDeletedOpacity
+		? _parent->deletedOpacity()
+		: 1.;
+
 	for (auto i = 0, count = int(_parts.size()); i != count; ++i) {
 		const auto &part = _parts[i];
 		auto partContext = context.withSelection(fullSelection
@@ -440,6 +465,33 @@ void GroupedMedia::draw(QPainter &p, const PaintContext &context) const {
 		if (!part.cache.isNull()) {
 			wasCache = true;
 		}
+		const auto savedOpacity = p.opacity();
+		const auto deleted = perItemDeletedOpacity && part.item->isDeleted();
+		if (deleted) {
+			if (part.item->wasDeletedAnimated()
+				&& !part.deletedAnimation.animating()) {
+				part.deletedAnimation.start(
+					[parent = _parent] {
+						if (!AyuSettings::getInstance()
+								.semiTransparentDeletedMessages()) {
+							return false;
+						}
+						parent->repaint();
+						return true;
+					},
+					1.,
+					kDeletedOpacity,
+					kDeletedAnimationDuration,
+					anim::easeOutCubic);
+				part.item->markDeletedAnimated();
+			}
+			const auto itemOpacity = part.deletedAnimation.value(
+				kDeletedOpacity);
+			const auto adjustedOpacity = (elementDeletedOpacity > 0.)
+				? (itemOpacity / elementDeletedOpacity)
+				: 0.;
+			p.setOpacity(savedOpacity * adjustedOpacity);
+		}
 		part.content->drawGrouped(
 			p,
 			partContext,
@@ -449,6 +501,9 @@ void GroupedMedia::draw(QPainter &p, const PaintContext &context) const {
 			highlightOpacity,
 			&part.cacheKey,
 			&part.cache);
+		if (deleted) {
+			p.setOpacity(savedOpacity);
+		}
 		if (!part.cache.isNull()) {
 			nowCache = true;
 		}
@@ -472,7 +527,9 @@ void GroupedMedia::draw(QPainter &p, const PaintContext &context) const {
 	if (_parent->media() == this && (!_parent->hasBubble() || isBubbleBottom())) {
 		auto fullRight = width();
 		auto fullBottom = height();
-		if (needInfoDisplay()) {
+		if (needInfoDisplay()
+			&& !AyuFeatures::MessageShot::ignoreRender(
+				AyuFeatures::MessageShot::RenderPart::Date)) {
 			_parent->drawInfo(
 				p,
 				context,
@@ -774,6 +831,12 @@ void GroupedMedia::hideSpoilers() {
 	}
 }
 
+void GroupedMedia::revealSpoilers() {
+	for (const auto &part : _parts) {
+		part.content->revealSpoilers();
+	}
+}
+
 Storage::SharedMediaTypesMask GroupedMedia::sharedMediaTypes() const {
 	return main()->sharedMediaTypes();
 }
@@ -899,6 +962,9 @@ bool GroupedMedia::computeNeedBubble() const {
 }
 
 bool GroupedMedia::needInfoDisplay() const {
+	if (AyuFeatures::MessageShot::isTakingShot()) {
+		return (_mode != Mode::Column);
+	}
 	const auto item = _parent->data();
 	return (_mode != Mode::Column)
 		&& (item->isSending()

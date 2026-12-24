@@ -52,6 +52,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 
+// AyuGram includes
+#include "ayu/ui/components/saved_music.h"
+
+
 namespace Info::Stories {
 namespace {
 
@@ -304,6 +308,12 @@ void InnerWidget::startTop() {
 void InnerWidget::createProfileTop() {
 	startTop();
 
+	Profile::AddAyuSavedMusic(
+		_top,
+		_controller,
+		_peer,
+		_topBarColor.value());
+
 	const auto skip = st::infoProfileSkip;
 	Ui::AddSkip(_top, skip);
 	auto blocks = Ui::VerticalBlocks(_top, {
@@ -555,6 +565,7 @@ base::weak_qptr<Ui::RpWidget> InnerWidget::createPinnedToTop(
 		});
 	content->backRequest(
 	) | rpl::start_to_stream(_backClicks, content->lifetime());
+	_topBarColor = content->edgeColor();
 	return base::make_weak(not_null<Ui::RpWidget*>{ content });
 }
 

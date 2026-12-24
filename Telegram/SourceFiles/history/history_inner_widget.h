@@ -576,6 +576,7 @@ private:
 		const HistoryView::TextState &replyState) const
 	-> HistoryView::ReplyButton::ButtonParameters;
 	void toggleFavoriteReaction(not_null<Element*> view) const;
+	void forceClicked(QPoint globalPosition);
 	void reactionChosen(const ChosenReaction &reaction);
 
 	void setupSharingDisallowed();
@@ -748,6 +749,7 @@ private:
 	[[nodiscard]] HistoryView::ElementOverlayHost &ensureOverlayHost();
 	std::unique_ptr<HistoryView::ElementOverlayHost> _overlayHost;
 
+	bool _wasForceClickPreview = false;
 	void setupThanosEffect();
 	void collapseGapsUpdated();
 	[[nodiscard]] const std::vector<CollapseGap> &collapseGaps() const;

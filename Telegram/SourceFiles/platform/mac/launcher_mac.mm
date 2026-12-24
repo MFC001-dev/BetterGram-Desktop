@@ -40,18 +40,21 @@ bool Launcher::launchUpdater(UpdaterLaunch action) {
 	}
 	@autoreleasepool {
 
-#ifdef OS_MAC_STORE
-	// In AppStore version we don't have Updater.
-	// We just relaunch our app.
 	if (action == UpdaterLaunch::JustRelaunch) {
+#ifdef OS_MAC_STORE
+		const auto updaterDisabled = true;
+#else
+		const auto updaterDisabled = Core::UpdaterDisabled();
+#endif
+		if (updaterDisabled) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-		NSDictionary *conf = [NSDictionary dictionaryWithObject:[NSArray array] forKey:NSWorkspaceLaunchConfigurationArguments];
-		[[NSWorkspace sharedWorkspace] launchApplicationAtURL:[NSURL fileURLWithPath:Q2NSString(cExeDir() + cExeName())] options:NSWorkspaceLaunchAsync | NSWorkspaceLaunchNewInstance configuration:conf error:0];
+			NSDictionary *conf = [NSDictionary dictionaryWithObject:[NSArray array] forKey:NSWorkspaceLaunchConfigurationArguments];
+			[[NSWorkspace sharedWorkspace] launchApplicationAtURL:[NSURL fileURLWithPath:Q2NSString(cExeDir() + cExeName())] options:NSWorkspaceLaunchAsync | NSWorkspaceLaunchNewInstance configuration:conf error:0];
 #pragma clang diagnostic pop
-		return true;
+			return true;
+		}
 	}
-#endif // OS_MAC_STORE
 
 	NSString *path = @"", *args = @"";
 	@try {

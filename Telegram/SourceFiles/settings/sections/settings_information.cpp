@@ -75,6 +75,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QBuffer>
 #include <QtGui/QGuiApplication>
 
+// AyuGram includes
+#include "ayu/ui/ayu_userpic.h"
+#include "ayu/utils/telegram_helpers.h"
+#include "styles/style_info.h"
+
+
 namespace Settings {
 namespace {
 
@@ -95,7 +101,7 @@ struct InformationHighlightTargets {
 };
 
 constexpr auto kSaveBioTimeout = 1000;
-constexpr auto kPlayStatusLimit = 2;
+constexpr auto kPlayStatusLimit = 12;
 
 class ComposedBadge final : public Ui::RpWidget {
 public:
@@ -111,9 +117,11 @@ private:
 	rpl::variable<QString> _text;
 	rpl::event_stream<int> _unreadWidth;
 	rpl::event_stream<int> _premiumWidth;
+	rpl::event_stream<int> _exteraWidth;
 
 	QPointer<Ui::RpWidget> _unread;
 	Info::Profile::Badge _badge;
+	Info::Profile::Badge _exteraBadge;
 
 };
 
@@ -132,9 +140,20 @@ ComposedBadge::ComposedBadge(
 		session,
 		Info::Profile::BadgeContentForPeer(session->user()),
 		nullptr,
-		std::move(animationPaused),
+		animationPaused,
 		kPlayStatusLimit,
-		Info::Profile::BadgeType::Premium) {
+		Info::Profile::BadgeType::Premium)
+, _exteraBadge(
+		this,
+		st::infoPeerBadge,
+		session,
+		ExteraBadgeTypeFromPeer(session->user()),
+		nullptr,
+		std::move(animationPaused),
+		0,
+		(Info::Profile::BadgeType::Extera
+			| Info::Profile::BadgeType::ExteraSupporter
+			| Info::Profile::BadgeType::ExteraCustom)) {
 	if (hasUnread) {
 		_unread = Badge::CreateUnread(this, rpl::single(
 			rpl::empty
@@ -179,6 +198,16 @@ ComposedBadge::ComposedBadge(
 		return !notifications.accountSelected(session)
 			&& notifications.otherAccountSelected(session);
 	});
+	_exteraBadge.updated(
+	) | rpl::on_next([=] {
+		if (const auto widget = _exteraBadge.widget()) {
+			widget->widthValue(
+			) | rpl::start_to_stream(_exteraWidth, widget->lifetime());
+		} else {
+			_exteraWidth.fire(0);
+		}
+	}, lifetime());
+
 	auto textWidth = _text.value() | rpl::map([=] {
 		return button->fullTextWidth();
 	});
@@ -188,12 +217,16 @@ ComposedBadge::ComposedBadge(
 			? _badge.widget()->width()
 			: 0),
 		std::move(showMute),
+		_exteraWidth.events_starting_with(_exteraBadge.widget()
+			? _exteraBadge.widget()->width()
+			: 0),
 		std::move(textWidth),
 		button->sizeValue()
 	) | rpl::on_next([=](
 			int unreadWidth,
 			int premiumWidth,
 			bool showMute,
+			int exteraWidth,
 			int textWidth,
 			const QSize &buttonSize) {
 		const auto &st = button->st();
@@ -201,11 +234,14 @@ ComposedBadge::ComposedBadge(
 		const auto textRightPosition = st.padding.left()
 			+ textWidth
 			+ skip;
-		const auto muteLeft = premiumWidth + (premiumWidth ? skip : 0);
+		const auto exteraGap = exteraWidth
+			? st::infoVerifiedCheckPosition.x()
+			: 0;
+		const auto badgesWidth = premiumWidth + exteraGap + exteraWidth;
+		const auto muteLeft = badgesWidth + (badgesWidth ? skip : 0);
 		const auto minWidth = unreadWidth
-			+ (showMute ? muteLeft : premiumWidth)
-			+ skip
-			+ (showMute ? mute->width() : 0);
+			+ (showMute ? muteLeft + mute->width() : badgesWidth)
+			+ skip;
 		const auto maxTextWidth = buttonSize.width()
 			- minWidth
 			- st.padding.right();
@@ -220,6 +256,10 @@ ComposedBadge::ComposedBadge(
 		mute->moveToLeft(muteLeft, (height() - mute->height()) / 2);
 		_badge.move(
 			0,
+			st.padding.top(),
+			buttonSize.height() - st.padding.top());
+		_exteraBadge.move(
+			premiumWidth,
 			st.padding.top(),
 			buttonSize.height() - st.padding.top());
 		if (_unread) {
@@ -290,6 +330,7 @@ void SetupPhoto(
 		not_null<Window::SessionController*> controller,
 		not_null<UserData*> self,
 		InformationHighlightTargets *targets) {
+	Ui::AddSkip(container); // fix avatar cutting on top
 	const auto wrap = container->add(object_ptr<Ui::FixedHeightWidget>(
 		container,
 		st::settingsInfoPhotoHeight));
@@ -604,10 +645,9 @@ void SetupRows(
 		targets->name = nameButton;
 	}
 
-	const auto showChangePhone = [=] {
-		controller->show(
-			Ui::MakeInformBox(tr::lng_change_phone_error()));
-		controller->window().activate();
+	const auto copyPhone = [=] {
+		QGuiApplication::clipboard()->setText(self->phone());
+		controller->showToast(tr::lng_text_copied(tr::now), 500);
 	};
 	const auto phoneButton = AddRow(
 		container,
@@ -616,7 +656,7 @@ void SetupRows(
 			self,
 			Info::Profile::PhoneValue(self)),
 		tr::lng_profile_copy_phone(tr::now),
-		showChangePhone,
+		copyPhone,
 		{ &st::menuIconPhone },
 		true,
 		[=](not_null<Ui::PopupMenu*> menu) {
@@ -896,7 +936,7 @@ void SetupAccountsWrap(
 			pen.setWidthF(line);
 			p.setPen(pen);
 			p.setBrush(Qt::NoBrush);
-			p.drawEllipse(rect);
+			AyuUserpic::PaintShape(p, rect);
 		}
 	}, state->userpic.lifetime());
 

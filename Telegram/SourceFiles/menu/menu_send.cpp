@@ -61,6 +61,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtWidgets/QApplication>
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+
+
 namespace SendMenu {
 namespace {
 
@@ -808,11 +812,28 @@ FillMenuResult FillSendMenu(
 		: st::defaultComposeIcons;
 
 	if (sending && type != Type::Reminder) {
-		AddAlternateSendAction(
-			menu,
-			icons,
-			details.silentByDefault,
-			[=](Api::SendOptions options) { action({ options }, details); });
+		const auto &ghost = maybeShow
+			? AyuSettings::ghost(&maybeShow->session())
+			: AyuSettings::ghost();
+		if (ghost.shouldSendWithoutSound()) {
+			const auto silent = Api::SendOptions{
+				.silent = details.silentByDefault,
+			}.sendSilent();
+			menu->addAction(
+				(silent
+					? tr::lng_send_silent_message(tr::now)
+					: tr::ayu_SendWithSound(tr::now)),
+				[=] {
+					action({ Api::SendOptions{ .silent = !silent } }, details);
+				},
+				silent ? &icons.menuMute : &icons.menuUnmute);
+		} else {
+			AddAlternateSendAction(
+				menu,
+				icons,
+				details.silentByDefault,
+				[=](Api::SendOptions options) { action({ options }, details); });
+		}
 	}
 	if (sending && type != Type::SilentOnly) {
 		menu->addAction(

@@ -63,6 +63,7 @@ struct GifSection;
 
 struct GifsListDescriptor {
 	std::shared_ptr<Show> show;
+	bool requireConfirmation = false;
 	Fn<bool()> paused;
 	const style::EmojiPan *st = nullptr;
 	PeerData *inlineQueryPeer = nullptr;
@@ -181,6 +182,7 @@ private:
 		bool needsCaption = false);
 
 	const std::shared_ptr<Show> _show;
+	const bool _requireConfirmation = false;
 	const bool _chooseBeforeLoad;
 	std::unique_ptr<Ui::TabbedSearch> _search;
 
@@ -191,6 +193,7 @@ private:
 	crl::time _lastUpdatedAt = 0;
 	base::Timer _updateInlineItems;
 	bool _inlineWithThumb = false;
+	bool _refreshDelayed = false;
 
 	std::map<
 		not_null<DocumentData*>,

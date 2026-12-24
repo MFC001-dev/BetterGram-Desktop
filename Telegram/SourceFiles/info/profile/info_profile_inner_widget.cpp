@@ -50,6 +50,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_info.h"
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+#include "ayu/ui/components/saved_music.h"
+
+
 namespace Info {
 namespace Profile {
 
@@ -158,6 +163,14 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 	auto result = object_ptr<Ui::VerticalLayout>(parent);
 
 	if (!_savedMessages) {
+		const auto musicPeer = _sublist
+			? _sublist->sublistPeer().get()
+			: _peer.get();
+		AddAyuSavedMusic(
+			result.data(),
+			_controller,
+			musicPeer,
+			_topBarColor.value());
 		if (const auto user = _peer->asUser()) {
 			AddUnofficialSecurityRiskWarning(result.data(), user);
 		}
@@ -288,7 +301,8 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 			if (const auto user = _peer->asUser()) {
 				tabs.push_back(MakeCommonGroupsTabDescriptor(user));
 			}
-			if (_peer->asBot() || _peer->asBroadcast()) {
+			if ((_peer->asBot() || _peer->asBroadcast())
+				&& !AyuSettings::getInstance().hideSimilarChannels()) {
 				tabs.push_back(MakeSimilarPeersTabDescriptor(_peer));
 			}
 		}
@@ -548,6 +562,7 @@ base::weak_qptr<Ui::RpWidget> InnerWidget::createPinnedToTop(
 				members->setGroupByRole(grouped);
 			}));
 	}
+	_topBarColor = content->edgeColor();
 	_topBar = content;
 	return base::make_weak(not_null<Ui::RpWidget*>{ content });
 }

@@ -72,6 +72,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "chat_helpers/spellchecker_common.h"
 
+// AyuGram includes
+#include "api/api_blocked_peers.h"
+#include "ayu/ayu_settings.h"
+
+
 namespace Main {
 namespace {
 
@@ -98,6 +103,46 @@ constexpr auto kTmpPasswordReserveTime = TimeId(10);
 	return MTP::ConfigFields(
 		session->mtp().environment()
 	).internalLinksDomain;
+}
+
+void InitializeBlockedPeers(not_null<Main::Session*> session) {
+	struct State {
+		int offset = 0;
+		bool allLoaded = false;
+	};
+	const auto state = std::make_shared<State>();
+	const auto applySlice = [=](
+			const Api::BlockedPeers::Slice &slice,
+			auto self) -> void {
+		if (slice.list.empty()) {
+			state->allLoaded = true;
+		}
+
+		state->offset += slice.list.size();
+		for (const auto &item : slice.list) {
+			if (const auto peer = session->data().peerLoaded(item.id)) {
+				peer->setIsBlocked(true);
+			}
+		}
+		if (state->offset >= slice.total) {
+			state->allLoaded = true;
+		}
+
+		if (!state->allLoaded) {
+			session->api().blockedPeers().request(
+				state->offset,
+				[=](const Api::BlockedPeers::Slice &slice) {
+					self(slice, self);
+				});
+		}
+	};
+
+	session->api().blockedPeers().slice(
+	) | rpl::take(
+		1
+	) | rpl::on_next([=](const Api::BlockedPeers::Slice &result) {
+		applySlice(result, applySlice);
+	}, session->lifetime());
 }
 
 } // namespace
@@ -279,6 +324,8 @@ Session::Session(
 	) | rpl::on_next([=] {
 		appConfigRefreshed();
 	}, _lifetime);
+
+	InitializeBlockedPeers(this);
 }
 
 void Session::appConfigRefreshed() {
@@ -369,10 +416,20 @@ rpl::producer<> Session::downloaderTaskFinished() const {
 }
 
 bool Session::premium() const {
+	const auto &settings = AyuSettings::getInstance();
+	if (settings.localPremium()) {
+		return true;
+	}
+
 	return _user->isPremium();
 }
 
 bool Session::premiumPossible() const {
+	const auto &settings = AyuSettings::getInstance();
+	if (settings.localPremium()) {
+		return true;
+	}
+
 	return premium() || premiumCanBuy();
 }
 
@@ -383,12 +440,19 @@ bool Session::premiumBadgesShown() const {
 rpl::producer<bool> Session::premiumPossibleValue() const {
 	using namespace rpl::mappers;
 
-	auto premium = _user->flagsValue(
+	// fix issue with GCC
+	rpl::producer<bool> premium = _user->flagsValue(
 	) | rpl::filter([=](UserData::Flags::Change change) {
 		return (change.diff & UserDataFlag::Premium);
 	}) | rpl::map([=] {
 		return _user->isPremium();
 	});
+
+	const auto &settings = AyuSettings::getInstance();
+	if (settings.localPremium()) {
+		premium = rpl::single(true);
+	}
+
 	return rpl::combine(
 		std::move(premium),
 		_premiumPossible.value(),

@@ -839,8 +839,9 @@ void AddPremiumStar(
 		p.scale(kParticleScale, kParticleScale);
 		p.translate(-field.center());
 		p.setRenderHint(QPainter::SmoothPixmapTransform);
-		particles->setPaused(isPaused() || anim::Disabled());
-		particles->paint(p, field);
+		// remove cringe stars animation
+		particles->setPaused(true);
+		// particles->paint(p, field);
 	});
 
 	const auto badge = Ui::CreateChild<Ui::RpWidget>(button.get());

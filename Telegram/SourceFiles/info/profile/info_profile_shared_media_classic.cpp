@@ -35,6 +35,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_info.h"
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+
+
 namespace Info::Profile {
 namespace {
 
@@ -288,6 +292,9 @@ object_ptr<Ui::SlideWrap<Ui::RpWidget>> SetupSharedMediaClassic(
 	const auto addSimilarPeersButton = [&](
 			not_null<PeerData*> peer,
 			const style::icon &icon) {
+		if (AyuSettings::getInstance().hideSimilarChannels()) {
+			return;
+		}
 		auto result = AddSimilarPeersButton(
 			content,
 			controller,

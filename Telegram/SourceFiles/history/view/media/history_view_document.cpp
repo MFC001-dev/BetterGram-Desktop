@@ -47,6 +47,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_chat_style.h"
 #include "styles/style_dialogs.h"
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+#include "ayu/features/message_shot/message_shot.h"
+#include "ayu/utils/metadata_parsers.h"
+
 #include <QtGui/QPaintEngine>
 
 namespace HistoryView {
@@ -864,6 +869,7 @@ void Document::draw(
 		}
 
 		if (!mediaEditor
+			&& !AyuFeatures::MessageShot::isTakingShot()
 			&& (radial
 				|| (!loaded && !_data->loading())
 				|| _data->waitingForAlbum())) {
@@ -982,6 +988,8 @@ void Document::draw(
 						: stm->historyFilePlay)
 					: _data->isImage()
 					? stm->historyFileImage
+					: AyuMetadata::IsPluginFile(_data->filename())
+					? stm->historyFilePlugin
 					: stm->historyFileDocument;
 			} else {
 				return _data->isSongWithCover()
@@ -1334,7 +1342,8 @@ void Document::drawCornerDownload(
 		LayoutMode mode) const {
 	if (dataLoaded()
 		|| _data->loadedInMediaCache()
-		|| !downloadInCorner()) {
+		|| !downloadInCorner()
+		|| AyuFeatures::MessageShot::isTakingShot()) {
 		return;
 	}
 	auto topMinus = isBubbleTop() ? 0 : st::msgFileTopMinus;
@@ -2327,6 +2336,12 @@ void Document::parentTextUpdated() {
 void Document::hideSpoilers() {
 	if (const auto captioned = Get<HistoryDocumentCaptioned>()) {
 		captioned->caption.setSpoilerRevealed(false, anim::type::instant);
+	}
+}
+
+void Document::revealSpoilers() {
+	if (const auto captioned = Get<HistoryDocumentCaptioned>()) {
+		captioned->caption.setSpoilerRevealed(true, anim::type::instant);
 	}
 }
 

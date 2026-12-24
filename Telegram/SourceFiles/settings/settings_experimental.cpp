@@ -64,6 +64,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QJsonDocument>
 #include <QtGui/QGuiApplication>
 
+// AyuGram includes
+#include "ayu/ui/settings/settings_main.h"
+#include "settings/settings_builder.h"
+
+
 namespace Settings {
 namespace {
 
@@ -72,6 +77,11 @@ const auto kOptionsClipboardPrefix = u"tdesktop-flags:"_q;
 struct DecodeOptionsResult {
 	bool ok = false;
 	QString json;
+};
+
+struct ResolvedReferrer {
+	QString controlId;
+	Type section = AyuMain::Id();
 };
 
 [[nodiscard]] QString EncodeOptionsToText(const QString &json) {
@@ -108,6 +118,46 @@ struct DecodeOptionsResult {
 	result.ok = true;
 	result.json = QString::fromUtf8(decoded);
 	return result;
+}
+
+[[nodiscard]] ResolvedReferrer ResolveReferrer(
+		const QString &controlId,
+		not_null<Main::Session*> session) {
+	const auto &registry = Builder::SearchRegistry::Instance();
+	const auto entries = registry.collectAll(session);
+	for (const auto &entry : entries) {
+		if (!entry.section) {
+			continue;
+		}
+		if (entry.id == controlId || entry.altIds.contains(controlId)) {
+			return {
+				.controlId = entry.id,
+				.section = entry.section,
+			};
+		}
+	}
+	return {
+		.controlId = controlId,
+	};
+}
+
+[[nodiscard]] QString OptionReferrer(
+		const base::options::option<bool> &option) {
+	static const auto kReferrers = std::array<std::pair<QString, QString>, 6>{{
+		{ u"tabbed-panel-show-on-click"_q, u"ayu/showEmojiPopup"_q },
+		{ u"show-peer-id-below-about"_q, u"ayu/showPeerId"_q },
+		{ u"use-small-msg-bubble-radius"_q, u"ayu/messageBubbleRadius"_q },
+		{ u"unlimited-recent-stickers"_q, u"ayu/unlimitedRecentStickers"_q },
+		{ u"hide-ai-button"_q, u"ayu/showAiEditorButtonInMessageField"_q },
+		{ u"unlimited-message-width"_q, u"ayu/wideMultiplier"_q },
+	}};
+	const auto &id = option.id();
+	for (const auto &[optionId, referrer] : kReferrers) {
+		if (id == optionId) {
+			return referrer;
+		}
+	}
+	return QString();
 }
 
 enum class ImportResult {
@@ -256,6 +306,7 @@ struct OptionRow {
 
 OptionRow AddOption(
 		not_null<Window::Controller*> window,
+		not_null<Window::SessionController*> controller,
 		not_null<Ui::VerticalLayout*> container,
 		base::options::option<bool> &option,
 		rpl::producer<> resetClicks,
@@ -284,12 +335,24 @@ OptionRow AddOption(
 		toggles->fire_copy(option.value());
 	}, lifetime);
 
+	const auto referrer = OptionReferrer(option);
 	const auto button = AddOptionRow(
 		inner,
 		name,
 		description,
-		option.relevant()
-	)->toggleOn(toggles->events_starting_with(option.value()));
+		!referrer.isEmpty() || option.relevant());
+	if (!referrer.isEmpty()) {
+		button->addClickHandler([=] {
+			const auto resolved = ResolveReferrer(
+				referrer,
+				&controller->session());
+			controller->setHighlightControlId(resolved.controlId);
+			controller->showSettings(resolved.section);
+			window->activate();
+		});
+	} else {
+		button->toggleOn(toggles->events_starting_with(option.value()));
+	}
 
 	if (registerHighlight) {
 		registerHighlight(u"experimental/"_q + option.id(), button);
@@ -297,7 +360,9 @@ OptionRow AddOption(
 
 	SetupCopyDeepLink(window, button, option.id());
 
-	const auto restarter = (option.relevant() && option.restartRequired())
+	const auto restarter = (referrer.isEmpty()
+		&& option.relevant()
+		&& option.restartRequired())
 		? button->lifetime().make_state<base::Timer>()
 		: nullptr;
 	if (restarter) {
@@ -310,19 +375,21 @@ OptionRow AddOption(
 			}));
 		});
 	}
-	button->toggledChanges(
-	) | rpl::on_next([=, &option](bool toggled) {
-		if (!option.relevant() && toggled != option.defaultValue()) {
-			toggles->fire_copy(option.defaultValue());
-			window->showToast(
-				tr::lng_settings_experimental_irrelevant(tr::now));
-			return;
-		}
-		option.set(toggled);
-		if (restarter) {
-			restarter->callOnce(st::settingsButtonNoIcon.toggle.duration);
-		}
-	}, inner->lifetime());
+	if (referrer.isEmpty()) {
+		button->toggledChanges(
+		) | rpl::on_next([=, &option](bool toggled) {
+			if (!option.relevant() && toggled != option.defaultValue()) {
+				toggles->fire_copy(option.defaultValue());
+				window->showToast(
+					tr::lng_settings_experimental_irrelevant(tr::now));
+				return;
+			}
+			option.set(toggled);
+			if (restarter) {
+				restarter->callOnce(st::settingsButtonNoIcon.toggle.duration);
+			}
+		}, inner->lifetime());
+	}
 
 	const auto searchable = name + ' ' + description;
 	const auto terms = SearchWords(searchable);
@@ -443,6 +510,7 @@ Button *AddExperimentalHeader(
 
 PreviewRow SetupExperimental(
 		not_null<Window::Controller*> window,
+		not_null<Window::SessionController*> controller,
 		not_null<Ui::VerticalLayout*> container,
 		rpl::producer<> reloadOptionsRequests,
 		rpl::producer<QString> query,
@@ -557,6 +625,7 @@ PreviewRow SetupExperimental(
 		}
 		return AddOption(
 			window,
+			controller,
 			inner,
 			base::options::lookup<bool>(name),
 			(reset
@@ -644,6 +713,7 @@ PreviewRow Experimental::BuildPreview(
 	}
 	return SetupExperimental(
 		&controller->window(),
+		controller,
 		container,
 		rpl::never<>(),
 		rpl::single(QString()),
@@ -729,6 +799,7 @@ void Experimental::setupContent() {
 
 	SetupExperimental(
 		&controller()->window(),
+		controller(),
 		content,
 		_reloadOptionsRequests.events(),
 		_query.value(),

@@ -77,6 +77,7 @@ ComposeIcons {
 	menuEmojiRemoveRecent: icon;
 	menuSend: icon;
 	menuMute: icon;
+	menuUnmute: icon;
 	menuSchedule: icon;
 	menuWhenOnline: icon;
 	menuReply: icon;
@@ -790,6 +791,7 @@ defaultComposeIcons: ComposeIcons {
 	menuEmojiRemoveRecent: menuIconCancel;
 	menuSend: menuIconSend;
 	menuMute: menuIconMute;
+	menuUnmute: menuIconUnmute;
 	menuSchedule: menuIconSchedule;
 	menuWhenOnline: menuIconWhenOnline;
 	menuReply: menuIconReply;

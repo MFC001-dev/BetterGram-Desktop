@@ -78,7 +78,7 @@ namespace {
 
 [[nodiscard]] QImage ResolveBundleIconDefault() {
 	NSString *path = [[NSBundle mainBundle] bundlePath];
-	NSString *icon = [path stringByAppendingString:@"/Contents/Resources/Icon.icns"];
+	NSString *icon = [path stringByAppendingString:@"/Contents/Resources/AppIcon-Default.icns"];
 	NSImage *image = [[NSImage alloc] initWithContentsOfFile:icon];
 	if (!image) {
 		return Window::Logo();
@@ -519,7 +519,7 @@ bool AmbientScreenshotProtectionSupported() {
 }
 
 void SetWindowScreenshotProtection(not_null<QWidget*> window, bool enabled) {
-	const auto handle = window->internalWinId();
+	/*const auto handle = window->internalWinId();
 	if (!handle) {
 		return;
 	}
@@ -534,7 +534,7 @@ void SetWindowScreenshotProtection(not_null<QWidget*> window, bool enabled) {
 	// both directions.
 	nsWindow.sharingType = enabled
 		? NSWindowSharingNone
-		: NSWindowSharingReadOnly;
+		: NSWindowSharingReadOnly;*/
 }
 
 void FlushWindowScreenshotProtection() {

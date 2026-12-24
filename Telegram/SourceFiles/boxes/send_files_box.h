@@ -406,4 +406,10 @@ private:
 
 	rpl::event_stream<TextWithTags> _textWithTagsRequests;
 
+	// AyuGram files reordering
+
+	[[nodiscard]] bool isFileBlock(int i) const;
+	void moveFile(int from, int to);
+	void setupDragForBlock(not_null<Ui::RpWidget*> w, int index);
+
 };

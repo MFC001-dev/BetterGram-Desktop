@@ -140,6 +140,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_layers.h" // st::boxLabel
 #include "styles/style_window.h"
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+
 #include <QtWidgets/QApplication>
 
 namespace Window {
@@ -2295,6 +2298,11 @@ void SessionController::activateFirstChatsFilter() {
 		return;
 	}
 	_filtersActivated = true;
+
+	const auto &settings = AyuSettings::getInstance();
+	if (settings.hideAllChatsFolder()) {
+		return;
+	}
 	const auto id = session().data().chatsFilters().defaultId();
 	const auto main = widget()->sessionContent();
 	if (main && main->firstSection()) {

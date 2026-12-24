@@ -113,6 +113,53 @@ void WindowsIntegration::createCustomJumpList() {
 	}
 }
 
+namespace {
+
+void AddJumpListItem(
+		not_null<IObjectCollection*> collection,
+		const QString &title,
+		const QString &args,
+		const QString &icon) {
+	auto shellLink = base::WinRT::TryCreateInstance<IShellLink>(
+		CLSID_ShellLink);
+	if (!shellLink) {
+		return;
+	}
+
+	const auto exe = QDir::toNativeSeparators(cExeDir() + cExeName());
+	const auto dir = QDir::toNativeSeparators(QDir(cWorkingDir()).absolutePath());
+	shellLink->SetArguments(args.toStdWString().c_str());
+	shellLink->SetPath(exe.toStdWString().c_str());
+	shellLink->SetWorkingDirectory(dir.toStdWString().c_str());
+	shellLink->SetIconLocation(icon.toStdWString().c_str(), 0);
+
+	if (const auto propertyStore = shellLink.try_as<IPropertyStore>()) {
+		auto appIdPropVar = PROPVARIANT();
+		auto hr = InitPropVariantFromString(
+			AppUserModelId::Id().c_str(),
+			&appIdPropVar);
+		if (SUCCEEDED(hr)) {
+			hr = propertyStore->SetValue(
+				AppUserModelId::Key(),
+				appIdPropVar);
+			PropVariantClear(&appIdPropVar);
+		}
+		auto titlePropVar = PROPVARIANT();
+		hr = InitPropVariantFromString(
+			title.toStdWString().c_str(),
+			&titlePropVar);
+		if (SUCCEEDED(hr)) {
+			hr = propertyStore->SetValue(PKEY_Title, titlePropVar);
+			PropVariantClear(&titlePropVar);
+		}
+		propertyStore->Commit();
+	}
+
+	collection->AddObject(shellLink.get());
+}
+
+} // namespace
+
 void WindowsIntegration::refreshCustomJumpList() {
 	auto added = false;
 	auto maxSlots = UINT();
@@ -129,49 +176,22 @@ void WindowsIntegration::refreshCustomJumpList() {
 		}
 	});
 
-	auto shellLink = base::WinRT::TryCreateInstance<IShellLink>(
-		CLSID_ShellLink);
-	if (!shellLink) {
-		return;
-	}
-
-	// Set the path to your application and the command-line argument for quitting
-	const auto exe = QDir::toNativeSeparators(cExeDir() + cExeName());
-	const auto dir = QDir::toNativeSeparators(QDir(cWorkingDir()).absolutePath());
-	const auto icon = Tray::QuitJumpListIconPath();
-	shellLink->SetArguments(L"-quit");
-	shellLink->SetPath(exe.toStdWString().c_str());
-	shellLink->SetWorkingDirectory(dir.toStdWString().c_str());
-	shellLink->SetIconLocation(icon.toStdWString().c_str(), 0);
-
-	if (const auto propertyStore = shellLink.try_as<IPropertyStore>()) {
-		auto appIdPropVar = PROPVARIANT();
-		hr = InitPropVariantFromString(
-			AppUserModelId::Id().c_str(),
-			&appIdPropVar);
-		if (SUCCEEDED(hr)) {
-			hr = propertyStore->SetValue(
-				AppUserModelId::Key(),
-				appIdPropVar);
-			PropVariantClear(&appIdPropVar);
-		}
-		auto titlePropVar = PROPVARIANT();
-		hr = InitPropVariantFromString(
-			tr::lng_quit_from_tray(tr::now).toStdWString().c_str(),
-			&titlePropVar);
-		if (SUCCEEDED(hr)) {
-			hr = propertyStore->SetValue(PKEY_Title, titlePropVar);
-			PropVariantClear(&titlePropVar);
-		}
-		propertyStore->Commit();
-	}
-
 	auto collection = base::WinRT::TryCreateInstance<IObjectCollection>(
 		CLSID_EnumerableObjectCollection);
 	if (!collection) {
 		return;
 	}
-	collection->AddObject(shellLink.get());
+
+	AddJumpListItem(
+		collection.get(),
+		tr::ayu_GhostModeShortcut(tr::now),
+		u"-ghost"_q,
+		Tray::GhostJumpListIconPath());
+	AddJumpListItem(
+		collection.get(),
+		tr::lng_quit_from_tray(tr::now),
+		u"-quit"_q,
+		Tray::QuitJumpListIconPath());
 
 	_jumpList->AddUserTasks(collection.get());
 	added = true;

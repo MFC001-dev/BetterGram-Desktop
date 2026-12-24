@@ -145,6 +145,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtWidgets/QApplication>
 
+// AyuGram includes
+#include "ayu/features/forward/ayu_forward.h"
+#include "ayu/ui/context_menu/context_menu.h"
+#include "ayu/utils/qt_key_modifiers_extended.h"
+#include "ayu/utils/telegram_helpers.h"
+#include "styles/style_ayu_icons.h"
+
+
 namespace Window {
 namespace {
 
@@ -1648,7 +1656,7 @@ void Filler::addToggleNoForwards() {
 			}
 		}).send();
 	};
-	const auto disabledNow = !user->allowsForwarding();
+	const auto disabledNow = user->isAyuNoForwards();
 	_addAction(disabledNow
 		? tr::lng_enable_sharing(tr::now)
 		: tr::lng_disable_sharing(tr::now), [=] {
@@ -1983,6 +1991,7 @@ void Filler::fillContextMenuActions(Fn<void()> selectChat) {
 			std::move(selectChat),
 			&st::menuIconSelect);
 	}
+	AyuUi::AddDeleteOwnMessagesAction(_peer, _topic, _controller, _addAction);
 	addDeleteChat();
 	addLeaveChat();
 	addDeleteTopic();
@@ -2005,8 +2014,11 @@ void Filler::fillSearchResultMenuActions() {
 
 void Filler::fillHistoryActions() {
 	addToggleMuteSubmenu(true);
+	AyuUi::AddAyuGramActions(_peer, _thread, _controller, _addAction);
 	addCreateTopic();
 	addInfo();
+	AyuUi::AddJumpToBeginningAction(_peer, _thread, _controller, _addAction);
+	AyuUi::AddOpenChannelAction(_peer, _controller, _addAction);
 	addViewAsTopics();
 	addManageChat();
 	addPostStory();
@@ -2024,6 +2036,7 @@ void Filler::fillHistoryActions() {
 	addTranslate();
 	addReport();
 	addClearHistory();
+	AyuUi::AddDeleteOwnMessagesAction(_peer, _topic, _controller, _addAction);
 	addDeleteChat();
 	addLeaveChat();
 }
@@ -2047,6 +2060,8 @@ void Filler::fillProfileActions() {
 	addTopicLink();
 	addManageTopic();
 	addToggleTopicClosed();
+	AyuUi::AddOpenChannelAction(_peer, _controller, _addAction);
+	AyuUi::AddShadowBanAction(_peer, _addAction);
 	addViewDiscussion();
 	addDirectMessages();
 	addExportChat();
@@ -2061,8 +2076,14 @@ void Filler::fillProfileActions() {
 }
 
 void Filler::fillRepliesActions() {
+	AyuUi::AddAyuGramActions(_peer, _thread, _controller, _addAction);
 	if (_topic) {
 		addInfo();
+		AyuUi::AddJumpToBeginningAction(
+			_peer,
+			_thread,
+			_controller,
+			_addAction);
 		addManageTopic();
 	}
 	addBoostChat();
@@ -3267,7 +3288,12 @@ base::weak_qptr<Ui::BoxContent> ShowForwardMessagesBox(
 				|| (count && (forum || monoforum || community))) {
 				return;
 			} else if (!count || forum || monoforum || community) {
-				ChooseRecipientBoxController::rowClicked(row);
+				if (base::IsCtrlPressed() || base::IsShiftPressed()) {
+					delegate()->peerListSetRowChecked(row, !row->checked());
+					_selectionChanges.fire({});
+				} else {
+					ChooseRecipientBoxController::rowClicked(row);
+				}
 			} else if (count) {
 				delegate()->peerListSetRowChecked(row, !row->checked());
 				_selectionChanges.fire({});
@@ -3665,9 +3691,15 @@ base::weak_qptr<Ui::BoxContent> ShowForwardMessagesBox(
 			std::move(comment),
 			options,
 			forwardOptions);
-		if (!state->submit && successCallback) {
+		const auto items = history->owner().idsToItems(msgIds);
+		const auto ayuForwarding = !items.empty()
+			&& (AyuForward::isAyuForwardNeeded(items)
+				|| AyuForward::isFullAyuForwardNeeded(items.front()));
+
+		if ((!state->submit || ayuForwarding) && successCallback) {
 			successCallback();
 		}
+		// AyuGram-changed
 	};
 
 	const auto sendMenuType = [=] {
@@ -3846,7 +3878,12 @@ base::weak_qptr<Ui::BoxContent> ShowForwardMessagesBox(
 		Fn<void()> &&successCallback) {
 	return ShowForwardMessagesBox(
 		navigation,
-		Data::ForwardDraft{ .ids = std::move(items) },
+		Data::ForwardDraft{
+			.ids = std::move(items),
+			.options = (base::IsExtendedContextMenuModifierPressed()
+				? Data::ForwardOptions::NoSenderNames
+				: Data::ForwardOptions::PreserveInfo),
+		},
 		std::move(successCallback));
 }
 
@@ -4019,6 +4056,7 @@ base::weak_qptr<Ui::BoxContent> ShowSendNowMessagesBox(
 					MTP_int(session->scheduledMessages().lookupId(item)));
 			}
 		}
+		markReadAfterAction(history);
 		session->api().request(MTPmessages_SendScheduledMessages(
 			history->peer->input(),
 			MTP_vector<MTPint>(ids)

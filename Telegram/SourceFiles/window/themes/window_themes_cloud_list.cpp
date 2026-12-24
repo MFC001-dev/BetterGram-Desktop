@@ -40,6 +40,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 
+// AyuGram includes
+#include "ayu/features/message_shot/message_shot.h"
+
+
 namespace Window {
 namespace Theme {
 namespace {
@@ -484,6 +488,10 @@ rpl::producer<bool> CloudList::allShown() const {
 
 void CloudList::setup() {
 	_group->setChangedCallback([=](int selected) {
+		if (AyuFeatures::MessageShot::isChoosingTheme()) {
+			return;
+		}
+
 		const auto i = ranges::find_if(_elements, [&](const Element &e) {
 			return (groupValueForId(e.theme.id) == selected)
 				&& !e.theme.emoticon.isEmpty()
@@ -494,6 +502,12 @@ void CloudList::setup() {
 		}
 		_group->setValue(groupValueForId(appliedElementId()));
 	});
+
+	if (AyuFeatures::MessageShot::isChoosingTheme()) {
+		AyuFeatures::MessageShot::resetCustomSelectedEvents() | rpl::on_next([=] {
+			_group->setValue(-1);
+		}, _outer->lifetime());
+	}
 
 	auto cloudListChanges = rpl::single(rpl::empty) | rpl::then(
 		_window->session().data().cloudThemes().updated()
@@ -528,6 +542,12 @@ std::vector<Data::CloudTheme> CloudList::collectAll() const {
 	const auto &object = Background()->themeObject();
 	const auto isDefault = IsEmbeddedTheme(object.pathAbsolute);
 	auto result = _window->session().data().cloudThemes().list();
+	if (AyuFeatures::MessageShot::isChoosingTheme()) {
+		result.erase(ranges::remove_if(result, [](const auto &theme) {
+			return !theme.documentId;
+		}), end(result));
+		return result;
+	}
 	if (!isDefault) {
 		const auto i = ranges::find(
 			result,
@@ -574,6 +594,14 @@ bool CloudList::applyChangesFrom(std::vector<Data::CloudTheme> &&list) {
 		changed = true;
 	}
 	_group->setValue(groupValueForId(appliedElementId()));
+
+	if (AyuFeatures::MessageShot::isChoosingTheme()) {
+		const auto selected
+			= AyuFeatures::MessageShot::getSelectedFromCustom();
+		if (selected) {
+			_group->setValue(groupValueForId(selected->id));
+		}
+	}
 	return changed;
 }
 
@@ -659,6 +687,14 @@ void CloudList::insert(int index, const Data::CloudTheme &theme) {
 			return;
 		}
 		const auto &cloud = i->theme;
+
+		if (AyuFeatures::MessageShot::isChoosingTheme()) {
+			AyuFeatures::MessageShot::setTheme(cloud);
+			AyuFeatures::MessageShot::setCustomSelected(cloud);
+			_group->setValue(groupValueForId(cloud.id));
+			return;
+		}
+
 		if (button == Qt::RightButton) {
 			showMenu(*i);
 		} else if (cloud.documentId) {

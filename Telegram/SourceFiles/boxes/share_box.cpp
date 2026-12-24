@@ -79,6 +79,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 
+// AyuGram includes
+#include "ayu/features/forward/ayu_forward.h"
+#include "ayu/utils/qt_key_modifiers_extended.h"
+
+
 namespace {
 constexpr auto kStoryRepostLottieStartDelay = crl::time(450);
 
@@ -274,6 +279,7 @@ ShareBox::ShareBox(QWidget*, Descriptor &&descriptor)
 	? std::move(_descriptor.copyLinkText)
 	: tr::lng_share_copy_link())
 , _searchTimer([=] { searchByUsername(); }) {
+	_forwardOptions.dropNames = _descriptor.forwardOptions.dropNames;
 	if (_bottomWidget) {
 		_bottomWidget->setParent(this);
 		_bottomWidget->resizeToWidth(st::boxWideWidth);
@@ -2151,6 +2157,41 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 		const auto showRecentForwardsToSelf = result.size() == 1
 			&& result.front()->peer()->isSelf()
 			&& history->session().premium();
+
+		// AyuGram-changed
+		const auto dismiss = [=] {
+			if (show->valid()) {
+				show->hideLayer();
+			}
+		};
+
+		const auto ayuActions = [&] {
+			auto actions = std::vector<Api::SendAction>();
+			actions.reserve(result.size());
+			for (const auto thread : result) {
+				actions.push_back(Api::SendAction(thread, options));
+			}
+			return actions;
+		};
+		if (AyuForward::isFullAyuForwardNeeded(items.front())) {
+			AyuForward::forwardMessages(
+				&history->owner().session(),
+				ayuActions(),
+				Data::ResolvedForwardDraft(items, forwardOptions));
+
+			dismiss();
+			return;
+		} else if (AyuForward::isAyuForwardNeeded(items)) {
+			AyuForward::intelligentForward(
+				&history->owner().session(),
+				ayuActions(),
+				Data::ResolvedForwardDraft(items, forwardOptions));
+
+			dismiss();
+			return;
+		}
+		// AyuGram-changed
+
 		state->pending = ranges.size() * result.size();
 		const auto finish = [=](bool success) {
 			state->failed |= !success;
@@ -2430,6 +2471,7 @@ void FastShareMessage(
 			.captionsCount = ItemsForwardCaptionsCount(items),
 			.show = !hasOnlyForcedForwardedInfo
 				&& canShowRichForwardOptions,
+			.dropNames = base::IsExtendedContextMenuModifierPressed(),
 		},
 		.moneyRestrictionError = ShareMessageMoneyRestrictionError(),
 	};

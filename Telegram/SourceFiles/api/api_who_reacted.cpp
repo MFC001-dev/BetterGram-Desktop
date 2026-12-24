@@ -31,6 +31,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_chat_helpers.h"
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+#include "ayu/features/filters/filters_controller.h"
+
+
 namespace Api {
 namespace {
 
@@ -478,6 +483,8 @@ bool UpdateUserpics(
 		};
 	}) | ranges::views::filter([](ResolvedPeer resolved) {
 		return resolved.peer != nullptr;
+	}) | ranges::views::filter([](const ResolvedPeer &resolved) {
+		return !FiltersController::isBlocked(resolved.peer);
 	}) | ranges::to_vector;
 
 	const auto same = [&] {
@@ -656,9 +663,33 @@ rpl::producer<Ui::WhoReadContent> WhoReacted(
 				});
 				return;
 			}
+			auto &owner = item->history()->owner();
+			auto blockedReactionsCount = 0;
+			const auto &settings = AyuSettings::getInstance();
+			if (settings.filtersEnabled()) {
+				const auto blocked = [&](PeerId id) {
+					const auto peer = owner.peerLoaded(id);
+					return peer && FiltersController::isBlocked(peer);
+				};
+				peers.list.erase(ranges::remove_if(peers.list, [&](
+						const PeerWithReaction &p) {
+					if (!blocked(p.peerWithDate.peer)) {
+						return false;
+					} else if (!p.reaction.empty()) {
+						++blockedReactionsCount;
+					}
+					return true;
+				}), end(peers.list));
+				peers.read.erase(ranges::remove_if(peers.read, [&](
+						const WhoReadPeer &p) {
+					return blocked(p.peer);
+				}), end(peers.read));
+			}
+
 			state->current.state = peers.state;
 			state->current.fullReadCount = int(peers.read.size());
-			state->current.fullReactionsCount = peers.fullReactionsCount;
+			state->current.fullReactionsCount = peers.fullReactionsCount
+				- blockedReactionsCount;
 			if (whoReadIds) {
 				const auto reacted = peers.list.size() - ranges::count(
 					peers.list,
@@ -707,23 +738,45 @@ QString FormatReadDate(TimeId date, const QDateTime &now) {
 	const auto parsed = base::unixtime::parse(date);
 	const auto readDate = parsed.date();
 	const auto nowDate = now.date();
+	const auto &settings = AyuSettings::getInstance();
+	const auto time = QLocale().toString(
+		parsed.time(),
+		(settings.showMessageSeconds()
+			? u"HH:mm:ss"_q
+			: QLocale::system().timeFormat(QLocale::ShortFormat)));
+
+	if (readDate.year() < nowDate.year()) {
+		return tr::lng_mediaview_date_time(
+			tr::now,
+			lt_date,
+			tr::lng_month_day_year(
+				tr::now,
+				lt_month,
+				Lang::MonthDay(readDate.month())(tr::now),
+				lt_day,
+				QString::number(readDate.day()),
+				lt_year,
+				QString::number(readDate.year())),
+			lt_time,
+			time);
+	}
 	if (readDate == nowDate) {
 		return tr::lng_mediaview_today(
 			tr::now,
 			lt_time,
-			QLocale().toString(parsed.time(), QLocale::ShortFormat));
+			time);
 	} else if (readDate.addDays(1) == nowDate) {
 		return tr::lng_mediaview_yesterday(
 			tr::now,
 			lt_time,
-			QLocale().toString(parsed.time(), QLocale::ShortFormat));
+			time);
 	}
 	return tr::lng_mediaview_date_time(
 		tr::now,
 		lt_date,
 		langDayOfMonthShort(readDate),
 		lt_time,
-		QLocale().toString(parsed.time(), QLocale::ShortFormat));
+		time);
 }
 
 bool WhoReadExists(not_null<HistoryItem*> item) {

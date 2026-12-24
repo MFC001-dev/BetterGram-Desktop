@@ -82,12 +82,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtCore/QMimeData>
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+#include "ayu/utils/telegram_helpers.h"
+#include "base/unixtime.h"
+#include <QApplication>
+#include <QBuffer>
+#include <QDrag>
+
+
 namespace {
 
 constexpr auto kMaxMessageLength = 4096;
 constexpr auto kMaxDisplayNameLength = 64;
 constexpr auto kStashFilesLimit = 100;
 constexpr auto kStashFilesMemoryLimit = int64(256) * 1024 * 1024;
+
+constexpr auto kDragMime = "application/x-tg-sendfile-index";
 
 using Ui::SendFilesWay;
 
@@ -1552,6 +1563,42 @@ void SendFilesBox::addMenuButton() {
 		_menu = base::make_unique_q<Ui::PopupMenu>(top, tabbed.menu);
 		_menu->setForcedOrigin(Ui::PanelAnimation::Origin::TopRight);
 		const auto position = QCursor::pos();
+
+		using ImageInfo = Ui::PreparedFileInformation::Image;
+		const auto singleImage = [=]() -> const ImageInfo* {
+			if (_list.files.size() != 1
+				|| !_list.files.front().information) {
+				return nullptr;
+			}
+			return std::get_if<ImageInfo>(
+				&_list.files.front().information->media);
+		};
+		if (singleImage()) {
+			_menu->addAction(tr::ayu_SendAsSticker(tr::now), [=] {
+				const auto image = singleImage();
+				if (!image) {
+					return;
+				}
+				auto bytes = QByteArray();
+				{
+					auto buffer = QBuffer(&bytes);
+					buffer.open(QIODevice::WriteOnly);
+					image->data.save(&buffer, "WEBP");
+				}
+				auto sticker = QImage();
+				sticker.loadFromData(bytes, "WEBP");
+				_list.files.clear();
+
+				addFiles(Storage::PrepareMediaFromImage(
+					std::move(sticker),
+					std::move(bytes),
+					st::sendMediaPreviewSize));
+				_list.overrideSendImagesAsPhotos = false;
+				initSendWay();
+
+				send({}, false);
+			}, &st::menuIconStickers);
+		}
 		if (canArchiveAll()) {
 			_menu->addAction(
 				tr::lng_folder_archive_pack(tr::now),
@@ -1564,6 +1611,7 @@ void SendFilesBox::addMenuButton() {
 				[=] { unpackArchives(); },
 				&st::menuIconUnarchive);
 		}
+
 		const auto result = SendMenu::FillSendMenu(
 			_menu.get(),
 			_show,
@@ -1717,6 +1765,11 @@ void SendFilesBox::pushBlock(int from, int till) {
 	const auto widget = _inner->add(
 		block.takeWidget(),
 		QMargins(0, _inner->count() ? st::sendMediaRowSkip : 0, 0, 0));
+
+	if ((till - from) == 1 && isFileBlock(from)) {
+		setupDragForBlock(widget, from);
+	}
+
 	struct State {
 		base::unique_qptr<Ui::PopupMenu> menu;
 	};
@@ -2982,6 +3035,15 @@ bool SendFilesBox::validateLength(const QString &text) const {
 void SendFilesBox::send(
 		Api::SendOptions options,
 		bool ctrlShiftEnter) {
+	const auto sumSize = ranges::accumulate(
+		_list.files,
+		int64(0),
+		[](int64 sum, const auto &file) { return sum + file.size; });
+	applyGhostScheduling(
+		&_show->session(),
+		options,
+		getScheduleTime(sumSize));
+
 	if (options.scheduled
 		&& ranges::any_of(_list.files, &Ui::PreparedFile::ttlSeconds)) {
 		showToast(tr::lng_ttl_no_schedule(tr::now));
@@ -3213,3 +3275,97 @@ Fn<void(Api::SendOptions)> SendFilesBox::sendCallback() {
 }
 
 SendFilesBox::~SendFilesBox() = default;
+
+// AyuGram files reordering
+
+bool SendFilesBox::isFileBlock(int i) const {
+	using Type = Ui::PreparedFile::Type;
+	if (i < 0 || i >= _list.files.size()) {
+		return false;
+	}
+	const auto &f = _list.files[i];
+	return (f.type == Type::File)
+		|| (f.type == Type::Music)
+		|| (f.type == Type::None)
+		|| (f.type == Type::Photo
+			&& !_sendWay.current().sendImagesAsPhotos());
+}
+
+void SendFilesBox::moveFile(int from, int to) {
+	if (from < 0
+		|| to < 0
+		|| from >= _list.files.size()
+		|| to >= _list.files.size()
+		|| from == to) {
+		return;
+	}
+	refreshAllAfterChanges(std::min(from, to), [=] {
+		std::swap(_list.files[from], _list.files[to]);
+	});
+}
+
+void SendFilesBox::setupDragForBlock(not_null<Ui::RpWidget*> w, int index) {
+	w->setAcceptDrops(true);
+
+	struct State {
+		QPoint pressPosition;
+		bool pressed = false;
+	};
+	const auto state = w->lifetime().make_state<State>();
+	const auto droppedIndex = [=](not_null<const QMimeData*> mime) {
+		if (!mime->hasFormat(kDragMime)) {
+			return -1;
+		}
+		const auto from = mime->data(kDragMime).toInt();
+		return (isFileBlock(from) && isFileBlock(index)) ? from : -1;
+	};
+
+	w->events(
+	) | rpl::on_next([=](not_null<QEvent*> e) {
+		switch (e->type()) {
+		case QEvent::MouseButtonPress: {
+			const auto ev = static_cast<QMouseEvent*>(e.get());
+			if (ev->button() == Qt::LeftButton) {
+				state->pressed = true;
+				state->pressPosition = ev->pos();
+			}
+		} break;
+		case QEvent::MouseMove: {
+			const auto ev = static_cast<QMouseEvent*>(e.get());
+			const auto distance = (ev->pos() - state->pressPosition);
+			if (state->pressed
+				&& (distance.manhattanLength()
+					>= QApplication::startDragDistance())) {
+				state->pressed = false;
+
+				const auto drag = new QDrag(w);
+				auto mime = std::make_unique<QMimeData>();
+				mime->setData(kDragMime, QByteArray::number(index));
+				drag->setMimeData(mime.release());
+				drag->setPixmap(w->grab());
+				drag->setHotSpot(ev->pos());
+				drag->exec(Qt::MoveAction);
+			}
+		} break;
+		case QEvent::MouseButtonRelease: {
+			state->pressed = false;
+		} break;
+		case QEvent::DragEnter:
+		case QEvent::DragMove: {
+			const auto ev = static_cast<QDragMoveEvent*>(e.get());
+			if (droppedIndex(ev->mimeData()) >= 0) {
+				ev->acceptProposedAction();
+			}
+		} break;
+		case QEvent::Drop: {
+			const auto ev = static_cast<QDropEvent*>(e.get());
+			const auto from = droppedIndex(ev->mimeData());
+			if (from >= 0) {
+				crl::on_main(this, [=] { moveFile(from, index); });
+				ev->acceptProposedAction();
+			}
+		} break;
+		default: break;
+		}
+	}, w->lifetime());
+}

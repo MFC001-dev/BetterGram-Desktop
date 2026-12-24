@@ -44,6 +44,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QWindow>
 #include <QtGui/QScreen>
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+#include "ayu/ayu_state.h"
+#include "data/data_session.h"
+#include "data/data_stories.h"
+#include "data/data_story.h"
+
+
 namespace Window {
 namespace {
 
@@ -421,10 +429,10 @@ void Controller::clearSetupEmailLock() {
 void Controller::setupIntro(
 		Main::Account *accountBeforeIntro,
 		QPixmap oldContentCache) {
-	const auto point = Core::App().domain().maybeLastOrSomeAuthedAccount()
-		? Intro::EnterPoint::Qr
-		: Intro::EnterPoint::Start;
-	_widget.setupIntro(point, accountBeforeIntro, std::move(oldContentCache));
+	_widget.setupIntro(
+		Intro::EnterPoint::Qr,
+		accountBeforeIntro,
+		std::move(oldContentCache));
 }
 
 void Controller::setupMain(
@@ -658,6 +666,57 @@ Window::Columns &Controller::columns() const {
 }
 
 void Controller::openInMediaView(Media::View::OpenRequest &&request) {
+	if (request.story()) {
+		const auto story = not_null{ request.story() };
+		auto &ghost = AyuSettings::ghost(&story->session());
+		const auto suggestGhostMode = ghost.suggestGhostModeBeforeViewingStory()
+			&& ghost.sendReadStories()
+			&& !ghost.sendReadStoriesLocked()
+			&& !ghost.isGhostModeActive();
+		if (suggestGhostMode) {
+			const auto hadController = (request.controller() != nullptr);
+			const auto weakController = base::make_weak(request.controller());
+			const auto weakSession = base::make_weak(&story->session());
+			const auto storyId = story->fullId();
+			const auto context = request.storiesContext();
+			const auto open = [=](bool enableGhost) {
+				const auto session = weakSession.get();
+				const auto controller = weakController.get();
+				if (!session || (hadController && !controller)) {
+					return;
+				}
+				const auto maybeStory = session->data().stories().lookup(
+					storyId);
+				if (!maybeStory) {
+					return;
+				}
+				if (enableGhost) {
+					AyuSettings::ghost(session).setGhostModeEnabled(true);
+					AyuState::setDisableGhostModeOnStoryClose(session);
+				}
+				_openInMediaViewRequests.fire(Media::View::OpenRequest(
+					controller,
+					*maybeStory,
+					context));
+			};
+			show(Ui::MakeConfirmBox({
+				.text = tr::ayu_SuggestGhostModeStoryText(tr::now, tr::rich),
+				.confirmed = [=](Fn<void()> close) {
+					close();
+					open(true);
+				},
+				.cancelled = [=](Fn<void()> close) {
+					close();
+					open(false);
+				},
+				.confirmText = tr::ayu_SuggestGhostModeStoryActionTextYes(),
+				.cancelText = tr::ayu_SuggestGhostModeStoryActionTextNo(),
+				.title = tr::ayu_SuggestGhostModeTitle(),
+				.strictCancel = true,
+			}));
+			return;
+		}
+	}
 	_openInMediaViewRequests.fire(std::move(request));
 }
 

@@ -120,6 +120,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_lock_widgets.h"
 #include "window/window_session_controller.h"
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+#include "ayu/ayu_worker.h"
+#include "ayu/features/forward/ayu_forward.h"
+#include "ayu/utils/telegram_helpers.h"
+
+
 namespace {
 
 // Save draft to the cloud with 1 sec extra delay.
@@ -621,6 +628,15 @@ void ApiWrap::toggleHistoriesArchived(
 				history->setFolder(_session->data().folder(archiveId));
 			} else {
 				history->clearFolder();
+			}
+		}
+		if (applied && !archived && AyuSettings::getInstance().hideAllChatsFolder()) {
+			if (const auto window = Core::App().activeWindow()) {
+				const auto controller = window->sessionController();
+				if (controller && &controller->session() == _session) {
+					const auto filters = &_session->data().chatsFilters();
+					controller->setActiveChatsFilter(filters->defaultId());
+				}
 			}
 		}
 		if (applied && pinned) {
@@ -1592,15 +1608,31 @@ void ApiWrap::migrateFail(not_null<PeerData*> peer, const QString &error) {
 
 void ApiWrap::markContentsRead(
 		const base::flat_set<not_null<HistoryItem*>> &items) {
+	const auto &settings = AyuSettings::getInstance();
+	const auto &ghost = AyuSettings::ghost(&session());
+
 	auto markedIds = QVector<MTPint>();
 	auto channelMarkedIds = base::flat_map<
 		not_null<ChannelData*>,
 		QVector<MTPint>>();
 	markedIds.reserve(items.size());
 	for (const auto &item : items) {
-		if (!item->markContentsRead(true) || !item->isRegular()) {
+		const auto passthrough = (item->isUnreadMention()
+				|| item->hasUnreadReaction())
+			&& !item->isUnreadMedia();
+		const auto keepUnread = settings.saveDeletedMessages()
+			&& item->isIncomingUnreadMedia()
+			&& item->media()->ttlSeconds();
+
+		if ((!keepUnread && !item->markContentsRead(true))
+			|| !item->isRegular()) {
 			continue;
 		}
+
+		if (!ghost.sendReadMessages() && !passthrough) {
+			continue;
+		}
+
 		if (const auto channel = item->history()->peer->asChannel()) {
 			channelMarkedIds[channel].push_back(MTP_int(item->id));
 		} else {
@@ -1623,9 +1655,23 @@ void ApiWrap::markContentsRead(
 }
 
 void ApiWrap::markContentsRead(not_null<HistoryItem*> item) {
-	if (!item->markContentsRead(true) || !item->isRegular()) {
+	const auto passthrough = (item->isUnreadMention()
+			|| item->hasUnreadReaction())
+		&& !item->isUnreadMedia();
+	const auto keepUnread = AyuSettings::getInstance().saveDeletedMessages()
+		&& item->isIncomingUnreadMedia()
+		&& item->media()->ttlSeconds();
+
+	if ((!keepUnread && !item->markContentsRead(true))
+		|| !item->isRegular()) {
 		return;
 	}
+
+	const auto &ghost = AyuSettings::ghost(&session());
+	if (!ghost.sendReadMessages() && !passthrough) {
+		return;
+	}
+
 	const auto ids = MTP_vector<MTPint>(1, MTP_int(item->id));
 	if (const auto channel = item->history()->peer->asChannel()) {
 		request(MTPchannels_ReadMessageContents(
@@ -2125,7 +2171,11 @@ void ApiWrap::joinChannel(
 		if (!news) {
 			using Flag = ChannelDataFlag;
 			chatParticipants().loadSimilarPeers(channel);
-			channel->setFlags(channel->flags() | Flag::SimilarExpanded);
+
+			const auto &settings = AyuSettings::getInstance();
+			if (!settings.collapseSimilarChannels()) {
+				channel->setFlags(channel->flags() | Flag::SimilarExpanded);
+			}
 		}
 	}
 }
@@ -4189,6 +4239,20 @@ FullMsgId ApiWrap::forwardMessages(
 		Fn<void(const MessageIdsList&)> sentCallback) {
 	Expects(!draft.items.empty());
 
+	if (AyuForward::isFullAyuForwardNeeded(draft.items.front())) {
+		AyuForward::forwardMessages(_session, { action }, draft);
+		if (sentCallback) {
+			sentCallback({});
+		}
+		return {};
+	} else if (AyuForward::isAyuForwardNeeded(draft.items)) {
+		AyuForward::intelligentForward(_session, { action }, draft);
+		if (sentCallback) {
+			sentCallback({});
+		}
+		return {};
+	}
+
 	auto &histories = _session->data().histories();
 
 	draft.options = HistoryView::Controls::NormalizeForwardOptions(
@@ -4365,6 +4429,7 @@ FullMsgId ApiWrap::forwardMessages(
 				if (shared && !--shared->requestsLeft) {
 					shared->callback();
 				}
+
 				if (peer->isSelf() && _session->premium()) {
 					ProcessRecentSelfForwards(
 						_session,
@@ -4598,8 +4663,10 @@ void ApiWrap::sendVoiceMessage(
 		bool video,
 		std::shared_ptr<Media::Encode::VideoSource> videoSource,
 		const SendAction &action) {
+	auto scheduledAction = action;
+	applyGhostScheduling(scheduledAction, QString(), 17);
 	const auto caption = TextWithTags();
-	const auto to = FileLoadTaskOptions(action);
+	const auto to = FileLoadTaskOptions(scheduledAction);
 	_fileLoader->addTask(
 		std::make_unique<FileLoadTask>(FileLoadTask::VoiceArgs{
 			.session = &session(),
@@ -4685,6 +4752,9 @@ void ApiWrap::sendFiles(
 		ChatRestriction::SendGifs);
 	if (album) {
 		album->options = to.options;
+		if (!to.options.welcomeTemplate) {
+			prependAlbumPseudoReply(action.history, list, action.replyTo);
+		}
 	}
 	auto tasks = std::vector<std::unique_ptr<Task>>();
 	tasks.reserve(list.files.size());
@@ -4780,6 +4850,7 @@ void ApiWrap::sendUploadedDocument(
 		if (!item->media() || !item->media()->document()) {
 			return;
 		}
+
 		const auto media = Api::PrepareUploadedDocument(
 			item,
 			std::move(info));
@@ -4803,6 +4874,7 @@ void ApiWrap::cancelLocalItem(not_null<HistoryItem*> item) {
 void ApiWrap::sendShortcutMessages(
 		not_null<PeerData*> peer,
 		BusinessShortcutId id) {
+	markReadAfterAction(peer->owner().history(peer));
 	auto ids = QVector<MTPint>();
 	auto randomIds = QVector<MTPlong>();
 	request(MTPmessages_SendQuickReplyMessages(
@@ -4825,6 +4897,8 @@ void ApiWrap::sendRichMessage(
 
 	const auto history = action.history;
 	const auto peer = history->peer;
+	const auto summary = Iv::FlattenRichPageSummary(page);
+	applyGhostScheduling(action, summary.text);
 	const auto ephemeral = !action.options.scheduled
 		&& !action.options.shortcutId
 		&& _session->ephemeralMessages().wouldSendMedia(
@@ -5105,6 +5179,9 @@ void ApiWrap::sendMessage(
 		std::optional<MsgId> localMessageId,
 		Fn<void(bool)> finished,
 		bool commandOnly) {
+	applyGhostScheduling(message.action, message.textWithTags.text);
+	const auto clearReplyTo = prependPseudoReply(message);
+
 	const auto history = message.action.history;
 	const auto peer = history->peer;
 	const auto &textWithTags = message.textWithTags;
@@ -5132,9 +5209,23 @@ void ApiWrap::sendMessage(
 		? replyTo->topicRootId()
 		: Data::ForumTopic::kGeneralId;
 	const auto topic = peer->forumTopicFor(topicRootId);
+	const auto canSendTexts = topic
+		? Data::CanSendTexts(topic)
+		: Data::CanSendTexts(peer);
+
+	if (clearReplyTo) {
+		message.action.replyTo.messageId = FullMsgId(
+			message.action.replyTo.messageId.peer,
+			message.action.replyTo.topicRootId);
+		action.replyTo.messageId = FullMsgId(
+			action.replyTo.messageId.peer,
+			action.replyTo.topicRootId);
+	}
+
 	const auto ephemeral = _session->ephemeralMessages().wouldSend(message);
 	if (!ephemeral
-		&& !(topic ? Data::CanSendTexts(topic) : Data::CanSendTexts(peer))) {
+		&& !canSendTexts
+		&& !AyuForward::isForwarding(peer->id)) {
 		report(false);
 		return;
 	} else if (_session->ephemeralMessages().trySend(message, report)) {
@@ -5256,9 +5347,12 @@ void ApiWrap::sendMessage(
 			sendFlags |= MTPmessages_SendMessage::Flag::f_silent;
 			mediaFlags |= MTPmessages_SendMedia::Flag::f_silent;
 		}
+		const auto sendingNormalized = reverseLocalPremiumEmoji(
+			sending,
+			history);
 		const auto sentEntities = Api::EntitiesToMTP(
 			_session,
-			sending.entities,
+			sendingNormalized.entities,
 			Api::ConvertOption::SkipLocal);
 		if (action.options.fromStickerSet && Data::DynamicPackOrder()) {
 			sendFlags
@@ -5418,7 +5512,9 @@ void ApiWrap::sendMessage(
 			action.options.shortcutId);
 		if (exactWebPage
 			&& !ignoreWebPage
-			&& (manualWebPage || sending.empty())) {
+			&& (manualWebPage
+				|| sending.empty()
+				|| message.webPage.previewChanged)) {
 			histories.sendPreparedMessage(
 				history,
 				action.replyTo,
@@ -5496,6 +5592,7 @@ void ApiWrap::sendBotStart(
 		if (chat) {
 			message.textWithTags.text += '@' + bot->username();
 		}
+
 		sendMessage(std::move(message), std::nullopt, report, commandOnly);
 		return;
 	}
@@ -5511,6 +5608,8 @@ void ApiWrap::sendBotStart(
 	)).done([=](const MTPUpdates &result) {
 		applyUpdates(result);
 		report(true);
+
+		AyuWorker::markAsOnline(_session);
 	}).fail([=](const MTP::Error &error) {
 		if (chat) {
 			const auto type = error.type();
@@ -5782,6 +5881,7 @@ void ApiWrap::sendMediaWithRandomId(
 		Api::SendOptions options,
 		uint64 randomId,
 		Fn<void(bool)> done) {
+	applyGhostScheduling(_session, options);
 	if (options.welcomeTemplate) {
 		const auto owned = _session->welcomeMessages().owns(item);
 		if (owned) {
@@ -5810,9 +5910,12 @@ void ApiWrap::sendMediaWithRandomId(
 
 	auto caption = item->originalText();
 	TextUtilities::Trim(caption);
+	const auto captionNormalized = reverseLocalPremiumEmoji(
+		caption,
+		history);
 	auto sentEntities = Api::EntitiesToMTP(
 		_session,
-		caption.entities,
+		captionNormalized.entities,
 		Api::ConvertOption::SkipLocal);
 
 	const auto updateRecentStickers = Api::HasAttachedStickers(media);
@@ -5904,9 +6007,12 @@ void ApiWrap::sendMultiPaidMedia(
 
 	auto caption = item->originalText();
 	TextUtilities::Trim(caption);
+	const auto captionNormalized = reverseLocalPremiumEmoji(
+		caption,
+		history);
 	auto sentEntities = Api::EntitiesToMTP(
 		_session,
-		caption.entities,
+		captionNormalized.entities,
 		Api::ConvertOption::SkipLocal);
 	const auto starsPaid = std::min(
 		peer->starsPerMessageChecked(),
@@ -6075,6 +6181,9 @@ void ApiWrap::sendAlbumIfReady(not_null<SendingAlbum*> album) {
 		_sendingAlbums.remove(groupId);
 		return;
 	}
+
+	applyGhostScheduling(_session, album->options);
+
 	const auto history = sample->history();
 	const auto sendAs = album->options.sendAs;
 	const auto starsPaid = std::min(

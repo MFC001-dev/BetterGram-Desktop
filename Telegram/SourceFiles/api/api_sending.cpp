@@ -39,6 +39,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/text_entity.h" // TextWithEntities.
 #include "ui/item_text_options.h" // Ui::ItemTextOptions.
 
+// AyuGram includes
+#include "ayu/utils/telegram_helpers.h"
+
+
 namespace Api {
 namespace {
 
@@ -210,6 +214,8 @@ void SendExistingMedia(
 		Fn<MTPInputMedia()> inputMedia,
 		Data::FileOrigin origin,
 		std::optional<MsgId> localMessageId) {
+	applyGhostScheduling(message.action, message.textWithTags.text);
+
 	const auto history = message.action.history;
 	const auto peer = history->peer;
 	const auto session = &history->session();
@@ -269,9 +275,10 @@ void SendExistingMedia(
 	if (sendAs) {
 		sendFlags |= MTPmessages_SendMedia::Flag::f_send_as;
 	}
+	const auto captionNormalized = reverseLocalPremiumEmoji(caption, history);
 	auto sentEntities = EntitiesToMTP(
 		session,
-		caption.entities,
+		captionNormalized.entities,
 		ConvertOption::SkipLocal);
 	if (!sentEntities.v.isEmpty()) {
 		sendFlags |= MTPmessages_SendMedia::Flag::f_entities;
@@ -497,7 +504,7 @@ void SendMusicSelectionBatch(
 			.localItem = localItem,
 			.localId = newId,
 			.randomId = randomId,
-			.caption = std::move(itemCaption),
+			.caption = reverseLocalPremiumEmoji(itemCaption, history),
 		});
 	}
 
@@ -716,6 +723,26 @@ void SendExistingDocument(
 		MessageToSend &&message,
 		not_null<DocumentData*> document,
 		std::optional<MsgId> localMessageId) {
+	if (!document->sticker()
+		&& !document->isVideoMessage()
+		&& !document->isVoiceMessage()) {
+		const auto clearReplyTo = prependPseudoReply(message);
+		if (clearReplyTo) {
+			message.action.replyTo.messageId = FullMsgId(
+				message.action.replyTo.messageId.peer,
+				message.action.replyTo.topicRootId);
+		}
+	} else if (message.action.replyTo) {
+		if (const auto item = message.action.history->owner().message(
+				message.action.replyTo.messageId)) {
+			if (item->isDeleted()) {
+				message.action.replyTo.messageId = FullMsgId(
+					message.action.replyTo.messageId.peer,
+					message.action.replyTo.topicRootId);
+			}
+		}
+	}
+
 	const auto inputMedia = [=] {
 		return MTP_inputMediaDocument(
 			MTP_flags(message.action.options.mediaSpoiler
@@ -768,6 +795,14 @@ void SendMusicSelection(
 	if (items.empty()) {
 		return;
 	}
+
+	const auto clearReplyTo = prependPseudoReply(message);
+	if (clearReplyTo) {
+		message.action.replyTo.messageId = FullMsgId(
+			message.action.replyTo.messageId.peer,
+			message.action.replyTo.topicRootId);
+	}
+	applyGhostScheduling(message.action, message.textWithTags.text);
 
 	auto caption = TextWithEntities{
 		std::move(message.textWithTags.text),
@@ -827,6 +862,13 @@ void SendExistingPhoto(
 		MessageToSend &&message,
 		not_null<PhotoData*> photo,
 		std::optional<MsgId> localMessageId) {
+	const auto clearReplyTo = prependPseudoReply(message);
+	if (clearReplyTo) {
+		message.action.replyTo.messageId = FullMsgId(
+			message.action.replyTo.messageId.peer,
+			message.action.replyTo.topicRootId);
+	}
+
 	const auto inputMedia = [=] {
 		return MTP_inputMediaPhoto(
 			MTP_flags(0),
@@ -1244,6 +1286,33 @@ struct ConfirmedLocalFile {
 		: nullptr;
 	const auto history = session->data().history(file->to.peer);
 	const auto peer = history->peer;
+
+	const auto inAlbum = !welcomeTemplate && file->album.lock();
+	if (!isEditing
+		&& !welcomeTemplate
+		&& !inAlbum
+		&& file->type != SendMediaType::Audio
+		&& file->type != SendMediaType::Round) {
+		const auto clearReplyTo = prependPseudoReply(
+			session,
+			history,
+			file->caption,
+			file->to.replyTo);
+		if (clearReplyTo) {
+			file->to.replyTo.messageId = FullMsgId(
+				file->to.replyTo.messageId.peer,
+				file->to.replyTo.topicRootId);
+		}
+	} else if (!isEditing && !welcomeTemplate && file->to.replyTo) {
+		if (const auto item = session->data().message(
+				file->to.replyTo.messageId)) {
+			if (item->isDeleted()) {
+				file->to.replyTo.messageId = FullMsgId(
+					file->to.replyTo.messageId.peer,
+					file->to.replyTo.topicRootId);
+			}
+		}
+	}
 
 	if (!isEditing) {
 		auto &histories = session->data().histories();

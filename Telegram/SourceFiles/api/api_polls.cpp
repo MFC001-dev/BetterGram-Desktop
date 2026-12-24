@@ -31,6 +31,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_polls.h"
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+#include "ayu/utils/telegram_helpers.h"
+
+
 namespace {
 
 constexpr auto kVoteRestrictionToastDuration = 5 * crl::time(1000);
@@ -343,6 +348,12 @@ void Polls::sendVotes(
 			}
 		}
 		_session->updates().applyUpdates(result);
+		const auto &ghost = AyuSettings::ghost(_session);
+		if (!ghost.sendReadMessages() && ghost.markReadAfterAction()) {
+			if (const auto item = _session->data().message(itemId)) {
+				readHistory(item);
+			}
+		}
 	}).fail([=](const MTP::Error &error) {
 		_pollVotesRequestIds.erase(itemId);
 		hideSending();

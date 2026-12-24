@@ -1,6 +1,9 @@
 /out/
+/out-release/
+/out-canary-private/
 Debug/
 Release/
+/tools/release/
 /ThirdParty/
 /Telegram/build/target
 /Telegram/build/ai-machine-tag
@@ -75,3 +78,6 @@ settings.local.json
 
 # Generated changelog page (built by CI, deployed to GitHub Pages)
 /docs/changelog/
+
+# Project specific
+Telegram/SourceFiles/_other/packer_private.h

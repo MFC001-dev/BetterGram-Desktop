@@ -9,6 +9,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "chat_helpers/emoji_list_widget.h"
 #include "history/history_item.h"
+#include "history/history.h"
+#include "data/data_peer.h"
+#include "ayu/ayu_settings.h"
+#include "ayu/utils/qt_key_modifiers_extended.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/scroll_area.h"
 #include "window/window_session_controller.h"
@@ -201,6 +205,16 @@ AttachSelectorResult AttachSelectorToMenu(
 		Fn<void(ChosenReaction)> chosen,
 		TextWithEntities about,
 		std::optional<int> *collapsedTop) {
+	const auto &settings = AyuSettings::getInstance();
+	const auto peer = item->history()->peer;
+	if ((peer->isChannel()
+			&& !peer->isMegagroup()
+			&& !settings.showChannelReactions())
+		|| (peer->isMegagroup() && !settings.showGroupReactions())
+		|| (peer->isUser() && !settings.showPrivateChatReactions())) {
+		return AttachSelectorResult::Skipped;
+	}
+
 	const auto result = AttachSelectorToMenu(
 		menu,
 		desiredPosition,
@@ -216,7 +230,9 @@ AttachSelectorResult AttachSelectorToMenu(
 	const auto itemId = item->fullId();
 
 	selector->chosen() | rpl::on_next([=](ChosenReaction reaction) {
-		menu->hideMenu();
+		if (!base::IsExtendedContextMenuModifierPressed()) {
+			menu->hideMenu();
+		}
 		reaction.context = itemId;
 		chosen(std::move(reaction));
 	}, selector->lifetime());

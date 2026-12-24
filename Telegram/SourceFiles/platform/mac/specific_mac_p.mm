@@ -37,6 +37,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <IOKit/IOKitLib.h>
 #include <IOKit/hidsystem/ev_keymap.h>
 
+// AyuGram includes
+#include "ayu/ayu_settings.h"
+
+
 using Platform::Q2NSString;
 using Platform::NS2QString;
 
@@ -254,13 +258,24 @@ ApplicationHiddenObserver *_hiddenObserver = nil;
 namespace Platform {
 
 void SetApplicationIcon(const QIcon &icon) {
-	NSImage *image = nil;
-	if (!icon.isNull()) {
-		auto pixmap = icon.pixmap(1024, 1024);
-		pixmap.setDevicePixelRatio(style::DevicePixelRatio());
-		image = Q2NSImage(pixmap.toImage());
+	const auto &settings = AyuSettings::getInstance();
+	const auto appIcon = settings.appIcon();
+	if (appIcon.isEmpty()) {
+		return;
 	}
-	[[NSApplication sharedApplication] setApplicationIconImage:image];
+
+	const auto name = u"AppIcon-"_q + appIcon[0].toUpper() + appIcon.mid(1);
+	@autoreleasepool {
+		if (name == u"AppIcon-Default"_q) {
+			NSApplication.sharedApplication.applicationIconImage = nil;
+			return;
+		}
+		NSImage *image = [NSBundle.mainBundle
+			imageForResource:Q2NSString(name)];
+		if (image) {
+			NSApplication.sharedApplication.applicationIconImage = image;
+		}
+	}
 }
 
 rpl::producer<bool> ApplicationHiddenValue() {
