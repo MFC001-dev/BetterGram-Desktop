@@ -1,31 +1,104 @@
-# AyuGram-Next для Windows x64
+# [Telegram Desktop][telegram_desktop] – Official Messenger
 
-Ветка `main` содержит сценарии сборки и патч для [Telegram Desktop 7.5.4](https://github.com/telegramdesktop/tdesktop/commit/be80088b699f1e9e3f1a1c1f9cc7302d97978441). Патч переносит изменения из [AyuGram Desktop 7.5.1](https://github.com/AyuGram/AyuGramDesktop/commit/b4ae06c3e4b9831027c863e5dbb0a70fe8b66404). Это частная экспериментальная сборка с тестовыми параметрами Telegram API, без подписи и без автообновления AyuGram.
+This is the complete source code and the build instructions for the official [Telegram][telegram] messenger desktop client, based on the [Telegram API][telegram_api] and the [MTProto][telegram_proto] secure protocol.
 
-## Где смотреть результат
+[![Version](https://badge.fury.io/gh/telegramdesktop%2Ftdesktop.svg)](https://github.com/telegramdesktop/tdesktop/releases)
+[![Build Status](https://github.com/telegramdesktop/tdesktop/workflows/Windows./badge.svg)](https://github.com/telegramdesktop/tdesktop/actions)
+[![Build Status](https://github.com/telegramdesktop/tdesktop/workflows/MacOS./badge.svg)](https://github.com/telegramdesktop/tdesktop/actions)
+[![Build Status](https://github.com/telegramdesktop/tdesktop/workflows/Linux./badge.svg)](https://github.com/telegramdesktop/tdesktop/actions)
+[![Built with Depot](https://img.shields.io/badge/Built%20with-Depot.dev-46A75A)](https://depot.dev)
 
-1. В [Telegram x64](https://github.com/MFC001-dev/AyuGram-Next/actions/workflows/telegram.yml) собирается исходный Telegram. После успешной сборки сохраняются `Telegram.exe`, манифест `libraries.sha256`, список подмодулей, идентификатор исходников и файл `SHA256SUMS`. Кэш GitHub Actions хранит папки `ThirdParty` и `Libraries/win64`.
-2. После успеха запускается [AyuGram x64](https://github.com/MFC001-dev/AyuGram-Next/actions/workflows/ayugram.yml). Задание сверяет артефакт первой сборки и создаёт ветки `telegram-7.5.4` и `desktop`. Обе используют сценарии этого репозитория. Разницу исходников можно посмотреть в [сравнении веток](https://github.com/MFC001-dev/AyuGram-Next/compare/telegram-7.5.4...desktop).
-3. Windows-раннер восстанавливает кэш с тем же ключом, сверяет версию MSVC и SDK и заново считает SHA-256 всех файлов .lib, .dll и .a в `Libraries/win64`. При отличии состава или хешей сборка останавливается. Отдельные компоненты AyuGram, включая ICU и SQLite, собираются из исходников клиента.
-4. Внизу страницы **успешного** запуска в разделе Artifacts доступен архив `AyuGram-7.5.4-x64-debug`. Срок хранения артефактов составляет 14 дней. Для проверки распакуйте архив и выполните `sha256sum -c SHA256SUMS` в Git Bash.
+[![Preview of Telegram Desktop][preview_image]][preview_image_url]
 
-Обе сборки используют Debug, Visual Studio, MSVC 14.44, Windows SDK 10.0.26100.0, Qt 6.12.1 и Ninja Multi-Config. Для тестов используйте отдельную папку профиля. Не подменяйте установленный Telegram и не переносите рабочий каталог tdata до проверки на тестовом аккаунте.
+The source code is published under GPLv3 with OpenSSL exception, the license is available [here][license].
 
-## Источники и повторная сборка
+## Supported systems
 
-В `sources.lock` записаны четыре исходных коммита. Библиотека `Telegram/lib_ui` включена в дерево целиком. В ней совмещены [изменения Telegram](https://github.com/desktop-app/lib_ui/commit/606f5420a4c305547ad892b9377e0420fc7482c4) и [доработки AyuGram](https://github.com/AyuGram/lib_ui/commit/f8575be0fc458cd7d70161c74c34070af7286754). Остальные 38 подмодулей фиксируются в Git. Файлы LICENSE и LEGAL сохраняются в ветках с исходниками.
+The latest version is available for
 
-Для проверки патча в локальном клоне ветки main выполните в Git Bash на Linux или Windows
+* [Windows 7 and above (64 bit)](https://telegram.org/dl/desktop/win64) ([portable](https://telegram.org/dl/desktop/win64_portable))
+* [Windows 7 and above (32 bit)](https://telegram.org/dl/desktop/win) ([portable](https://telegram.org/dl/desktop/win_portable))
+* [macOS 10.13 and above](https://telegram.org/dl/desktop/mac)
+* [Linux static build for 64 bit](https://telegram.org/dl/desktop/linux)
+* [Snap](https://snapcraft.io/telegram-desktop)
+* [Flatpak](https://flathub.org/apps/details/org.telegram.desktop)
 
-```bash
-git fetch --depth=1 --no-tags https://github.com/telegramdesktop/tdesktop.git be80088b699f1e9e3f1a1c1f9cc7302d97978441
-python3 assemble.py
-```
+## Old system versions
 
-Скрипт проверит SHA-256 архива и точное совпадение дерева Git, не меняя рабочую копию. Публикация веток выполняется с отдельным флагом `--publish`. Скрипт останавливается, если целевая ветка уже существует с другим содержимым.
+Version **4.9.9** was the last that supports older systems
 
-Чтобы повторить всю цепочку, откройте **Actions → Telegram x64 → Run workflow** на main. Чтобы повторить только вторую сборку, укажите числовой идентификатор успешного запуска Telegram в **AyuGram x64 → Run workflow**. Для этого нужны доступный кэш и неистёкший артефакт того же запуска.
+* [macOS 10.12](https://github.com/telegramdesktop/tdesktop/releases/tag/v4.9.9)
+* [Linux with glibc < 2.28 static build](https://github.com/telegramdesktop/tdesktop/releases/tag/v4.9.9)
 
-## Проверки на Windows
+Version **2.4.4** was the last that supports older systems
 
-После сборки проверьте вход на тестовом аккаунте, массовое выделение чатов и архивацию, экспорт темы форума, настройки AyuGram, отображение изменённых и удалённых сообщений, подтверждение отправки стикеров и голосовых сообщений, скрытие счётчиков, меню реакций и создание снимка сообщения. Статус Actions подтверждает результат сборки. Проверка поведения клиента проводится отдельно.
+* [OS X 10.10 and 10.11](https://updates.tdesktop.com/tosx/tsetup-osx.2.4.4.dmg)
+* [Linux static build for 32 bit](https://updates.tdesktop.com/tlinux32/tsetup32.2.4.4.tar.xz)
+
+Version **1.8.15** was the last that supports older systems
+
+* [Windows XP and Vista](https://updates.tdesktop.com/tsetup/tsetup.1.8.15.exe) ([portable](https://updates.tdesktop.com/tsetup/tportable.1.8.15.zip))
+* [OS X 10.8 and 10.9](https://updates.tdesktop.com/tmac/tsetup.1.8.15.dmg)
+* [OS X 10.6 and 10.7](https://updates.tdesktop.com/tmac32/tsetup32.1.8.15.dmg)
+
+## Third-party
+
+* Qt 6 ([LGPL](http://doc.qt.io/qt-6/lgpl.html)) slightly patched
+* OpenSSL 3.2.1 ([Apache License 2.0](https://openssl-library.org/source/license/apache-license-2.0.txt))
+* WebRTC ([New BSD License](https://github.com/desktop-app/tg_owt/blob/master/LICENSE))
+* zlib ([zlib License](http://www.zlib.net/zlib_license.html))
+* LZMA SDK 9.20 ([public domain](http://www.7-zip.org/sdk.html))
+* liblzma ([public domain](http://tukaani.org/xz/))
+* Google Breakpad ([License](https://chromium.googlesource.com/breakpad/breakpad/+/master/LICENSE))
+* Google Crashpad ([Apache License 2.0](https://chromium.googlesource.com/crashpad/crashpad/+/master/LICENSE))
+* GYP ([BSD License](https://github.com/bnoordhuis/gyp/blob/master/LICENSE))
+* Ninja ([Apache License 2.0](https://github.com/ninja-build/ninja/blob/master/COPYING))
+* OpenAL Soft ([LGPL](https://github.com/kcat/openal-soft/blob/master/COPYING))
+* Opus codec ([BSD License](http://www.opus-codec.org/license/))
+* FFmpeg ([LGPL](https://www.ffmpeg.org/legal.html))
+* Guideline Support Library ([MIT License](https://github.com/Microsoft/GSL/blob/master/LICENSE))
+* Range-v3 ([Boost License](https://github.com/ericniebler/range-v3/blob/master/LICENSE.txt))
+* Open Sans font ([Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0.html))
+* Vazirmatn font ([SIL Open Font License 1.1](https://github.com/rastikerdar/vazirmatn/blob/master/OFL.txt))
+* Emoji alpha codes ([MIT License](https://github.com/joypixels/emoji-toolkit/blob/master/extras/alpha-codes/LICENSE.md))
+* xxHash ([BSD License](https://github.com/Cyan4973/xxHash/blob/dev/LICENSE))
+* QR Code generator ([MIT License](https://github.com/nayuki/QR-Code-generator#license))
+* CMake ([New BSD License](https://github.com/Kitware/CMake/blob/master/Copyright.txt))
+* Hunspell ([LGPL](https://github.com/hunspell/hunspell/blob/master/COPYING.LESSER))
+* zxcvbn-c ([MIT License](https://github.com/tsyrogit/zxcvbn-c/blob/master/LICENSE.txt))
+* twidget ([BSD 3-Clause License](https://github.com/TelegramMessenger/twidget/blob/main/LICENSE))
+* litehtml ([BSD 3-Clause License](https://github.com/litehtml/litehtml/blob/master/LICENSE))
+* Gumbo ([Apache License 2.0](https://github.com/google/gumbo-parser/blob/master/COPYING))
+* Nova ([Mozilla Public License 2.0](https://github.com/trynova/nova/blob/main/LICENSE.md))
+* FrequencyWords by Hermit Dave ([Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/))
+
+## Build instructions
+
+* [Windows][win]
+* [macOS][mac]
+* [GNU/Linux using Docker][linux]
+
+[//]: # (LINKS)
+[telegram]: https://telegram.org
+[telegram_desktop]: https://desktop.telegram.org
+[telegram_api]: https://core.telegram.org
+[telegram_proto]: https://core.telegram.org/mtproto
+[license]: LICENSE
+[win]: docs/building-win.md
+[mac]: docs/building-mac.md
+[linux]: docs/building-linux.md
+[preview_image]: https://github.com/telegramdesktop/tdesktop/blob/dev/docs/assets/preview.png "Preview of Telegram Desktop"
+[preview_image_url]: https://raw.githubusercontent.com/telegramdesktop/tdesktop/dev/docs/assets/preview.png
+
+## Thanks to
+
+<a href="https://depot.dev">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://depot.dev/assets/brand/1693758816/depot-logo-horizontal-on-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://depot.dev/assets/brand/1693758816/depot-logo-horizontal-on-light.svg">
+    <img alt="Depot" src="https://depot.dev/assets/brand/1693758816/depot-logo-horizontal-on-light.svg" width="150">
+  </picture>
+</a>
+
+CI infrastructure sponsored by [Depot](https://depot.dev) — fast GitHub Actions runners.
+
