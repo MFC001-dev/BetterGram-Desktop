@@ -22,6 +22,8 @@ UPDATES = [
      '5fe142c4bd66bc043e8170392807052047b25b62'),
     ('telegram-754-fixes.patch.gz', '15f3f4704ae211e99c59e2e765a98e6924a97adf9fde2d3caff5840380233071',
      '1e08d6068937212e8ee32b4155333a320551de15'),
+    ('bettergram.patch.gz', '74071f34e7ac7bcee4dda6e9d1ab4a3d2557baeedba786f96256fdb2f625090d',
+     '3869e11fcc1160bc9f5029a05959e25d11226481'),
 ]
 BASE_BRANCH = 'telegram-7.5.4'
 PORT_BRANCH = 'desktop'
@@ -111,7 +113,7 @@ def publish(base, port):
                 git('read-tree', '--prefix=.github/workflows/', workflows, env=env)
                 tree = git('write-tree', env=env)
             parent = existing
-            message = 'Update verified AyuGram Desktop sources and Windows plugin support'
+            message = 'Build BetterGram for Windows, batch SQLite writes and bound filter misses'
         return git('commit-tree', tree, '-p', parent, '-m', message)
 
     baseline = ensure_branch(

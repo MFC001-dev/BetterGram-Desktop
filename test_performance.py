@@ -1,0 +1,175 @@
+"""Offline regression cases for the desktop branch. Requires GCC and Python 3."""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+src = Path(sys.argv[1]).resolve() / 'Telegram/SourceFiles'
+sqlite = src / 'ayu/libs/sqlite'
+db = (src / 'ayu/data/ayu_database.cpp').read_text()
+history = (src / 'ayu/data/messages_storage.cpp').read_text()
+filters = (src / 'ayu/features/filters/filters_cache_controller.cpp').read_text()
+
+
+def section(text, begin, end):
+    start = text.index(begin)
+    return text[start:text.index(end, start)]
+
+
+# Use the real schema, SQLite, ORM, transactions and std::erase_if logic.
+# Only the UI-owned HistoryItem fields and message mapping are simulated.
+batch_test = r"""
+#include <cassert>
+#include <chrono>
+#include <iostream>
+#include <mutex>
+#include "ayu/data/ayu_database.h"
+#include "ayu/libs/sqlite/sqlite_orm.h"
+#define LOG(x) ((void)0)
+template<class T> using not_null = T;
+struct HistoryItem { int id; bool keep; };
+bool MarkDeletedForStorage(HistoryItem *item) { return item->keep; }
+void Map(HistoryItem *item, DeletedMessage &m) {
+    m.messageId = item->id;
+    if (item->id) m.text = std::to_string(item->id);
+}
+namespace StorageTest {
+using namespace sqlite_orm;
+""" + section(db, 'std::mutex databaseMutex;', 'void MigrateToV1') + """
+}
+using StorageTest::storage;
+using StorageTest::databaseMutex;
+namespace AyuDatabase {
+""" + section(db, 'void addDeletedMessage(', 'std::vector<DeletedMessage> getDeletedMessages(') + """
+}
+bool SaveDeletedMessage(HistoryItem *item) {
+    if (!MarkDeletedForStorage(item)) return false;
+    DeletedMessage m;
+    Map(item, m);
+    if (!m.text.empty()) AyuDatabase::addDeletedMessage(m);
+    return true;
+}
+""" + section(history, 'void saveDeletedMessages(', 'void addDeletedMessage(') + r"""
+int main() {
+    using namespace sqlite_orm;
+    storage.sync_schema();
+    storage.open_forever();
+    storage.pragma.journal_mode(journal_mode::WAL);
+    std::vector<HistoryItem> items;
+    for (int i = 1; i <= 1024; ++i) items.push_back({i, true});
+    for (bool batch : {false, true}) {
+        storage.remove_all<DeletedMessage>();
+        std::vector<HistoryItem*> pending;
+        for (auto &item : items) pending.push_back(&item);
+        auto start = std::chrono::steady_clock::now();
+        if (batch) saveDeletedMessages(pending);
+        else std::erase_if(pending, SaveDeletedMessage);
+        auto elapsed = std::chrono::steady_clock::now() - start;
+        assert(pending.empty());
+        auto rows = storage.get_all<DeletedMessage>(
+            order_by(column<DeletedMessage>(&DeletedMessage::fakeId)));
+        assert(rows.size() == items.size());
+        for (size_t i = 0; i < rows.size(); ++i) {
+            assert(rows[i].messageId == int(i+1));
+            assert(rows[i].text == std::to_string(i+1));
+        }
+        std::cout << (batch ? "batch " : "single ") << rows.size() << " rows, "
+            << std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count()
+            << " ms" << std::endl;
+    }
+    storage.remove_all<DeletedMessage>();
+    HistoryItem empty{0,true}, skip{1,false}, saved{2,true};
+    std::vector<HistoryItem*> mixed{&skip,&empty,&saved};
+    saveDeletedMessages(mixed);
+    assert(mixed.size()==1 && mixed.front()==&skip);
+    assert(storage.count<DeletedMessage>()==1);
+    saveDeletedMessages(mixed);
+    assert(mixed.size()==1);
+    mixed.clear();
+    saveDeletedMessages(mixed);
+    sqlite3 *handle = nullptr;
+    assert(sqlite3_open("./tdata/ayudata.db",&handle) == SQLITE_OK);
+    assert(sqlite3_exec(handle, "CREATE TRIGGER reject_row BEFORE INSERT ON DeletedMessage "
+        "WHEN NEW.messageId = 4 BEGIN SELECT RAISE(ABORT, 'test'); END;",
+        nullptr,nullptr,nullptr)==SQLITE_OK);
+    sqlite3_close(handle);
+    HistoryItem a{3,true}, b{4,true}, c{5,true};
+    mixed={&a,&b,&c};
+    saveDeletedMessages(mixed);
+    const auto rows = storage.get_all<DeletedMessage>(
+        order_by(column<DeletedMessage>(&DeletedMessage::fakeId)));
+    assert(rows.size()==3 && rows[0].messageId==2 && rows[1].messageId==3 && rows[2].messageId==5);
+    std::cout << "PASS: partial batches, skipped and empty messages, rollback and per-row fallback" << std::endl;
+}
+"""
+
+filter_test = r"""
+#include <array>
+#include <cassert>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <unordered_set>
+#include <vector>
+using uint64 = unsigned long long;
+using int64 = long long;
+template<class T> using not_null = T;
+struct Cache {};
+struct PeerData {
+    uint64 account;
+    PeerData &session() { return *this; }
+    uint64 uniqueId() { return account; }
+    struct { uint64 value; } id;
+};
+struct History { PeerData *peer; };
+struct HistoryItem {
+    History *h;
+    History *history() { return h; }
+    struct { int64 bare; } id;
+};
+namespace Data { struct Group { std::vector<HistoryItem*> items; }; }
+std::mutex cacheMutex, filteredMessagesMutex;
+""" + section(filters, 'std::shared_ptr<const Cache> cache;', 'std::shared_ptr<const Cache> buildCache()') + section(filters, 'std::optional<bool> isFiltered(', 'void invalidate(not_null') + r"""
+int main() {
+    PeerData one{1,{99}}, two{2,{99}};
+    History first{&one}, second{&two};
+    HistoryItem a{&first,{1}}, b{&second,{1}}, c{&first,{2}};
+    cache = std::make_shared<Cache>();
+    for (int i=1; i<=1000000; ++i) {
+        a.id.bare=i;
+        putFiltered(&a,nullptr,false,cache);
+        assert(isFiltered(&a)==false);
+    }
+    assert(filteredMessages.empty() && !hasFilteredMessages(&one));
+    a.id.bare=1;
+    assert(!isFiltered(&a).has_value());
+    putFiltered(&a,nullptr,false,cache);
+    Data::Group group{{&a,&c}};
+    putFiltered(&c,&group,true,cache);
+    assert(isFiltered(&a)==true && isFiltered(&c)==true && !isFiltered(&b).has_value());
+    assert(hasFilteredMessages(&one) && !hasFilteredMessages(&two));
+    invalidateSingle(&a);
+    invalidateSingle(&c);
+    assert(!isFiltered(&a).has_value() && !hasFilteredMessages(&one));
+    putFiltered(&a,nullptr,true,std::make_shared<Cache>());
+    assert(!isFiltered(&a).has_value());
+    std::cout << "PASS: 1000000 nonmatches, " << sizeof(nonMatches)
+        << " bytes, edits, collisions, albums, stale writes, account isolation" << std::endl;
+}
+"""
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    (root / 'tdata').mkdir()
+    def run(*cmd):
+        subprocess.run(cmd, cwd=root, check=True)
+    for name, code in [('filter', filter_test), ('batch', batch_test)]:
+        (root / (name + '.cpp')).write_text(code)
+        objects = []
+        if name == 'batch':
+            run('gcc', '-w', '-c', sqlite / 'sqlite3.c', '-o', 'sqlite.o')
+            objects = ['sqlite.o', '-ldl', '-pthread']
+        run('g++', '-std=c++23', '-I', src, name + '.cpp', *objects, '-o', name)
+        run(root / name)
