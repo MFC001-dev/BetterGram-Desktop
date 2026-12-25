@@ -121,7 +121,7 @@ void Manage(not_null<Main::Session*> session) {
 	const auto dialog = new QDialog(QApplication::activeWindow());
 	state->manager = dialog;
 	dialog->setAttribute(Qt::WA_DeleteOnClose);
-	dialog->setWindowTitle(u"AyuGram · Плагины exteraGram"_q);
+	dialog->setWindowTitle(u"BetterGram · Плагины exteraGram"_q);
 	dialog->resize(480, 360);
 	const auto layout = new QVBoxLayout(dialog);
 	const auto info = new QLabel(
@@ -165,14 +165,14 @@ void Manage(not_null<Main::Session*> session) {
 		auto file = QFile(path);
 		constexpr auto kMaxBytes = 512 * 1024;
 		if (!file.open(QIODevice::ReadOnly) || file.size() > kMaxBytes) {
-			QMessageBox::warning(dialog, u"AyuGram"_q,
+			QMessageBox::warning(dialog, u"BetterGram"_q,
 				u"Файл недоступен или превышает 512 КиБ."_q);
 			return;
 		}
 		const auto bytes = file.read(kMaxBytes + 1);
 		const auto source = QString::fromUtf8(bytes);
 		if (bytes.size() > kMaxBytes || source.toUtf8() != bytes || bytes.isEmpty()) {
-			QMessageBox::warning(dialog, u"AyuGram"_q, u"Нужен файл UTF-8."_q);
+			QMessageBox::warning(dialog, u"BetterGram"_q, u"Нужен файл UTF-8."_q);
 			return;
 		}
 		const auto hash = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
@@ -192,14 +192,14 @@ void Manage(not_null<Main::Session*> session) {
 			add->setEnabled(true);
 			const auto id = obj.value(u"id"_q).toString();
 			if (obj.value(u"status"_q) != u"ok"_q || id.isEmpty()) {
-				QMessageBox::warning(dialog, u"AyuGram"_q,
+				QMessageBox::warning(dialog, u"BetterGram"_q,
 					u"Плагин несовместим или Python недоступен. "_q
 					+ obj.value(u"error"_q).toString());
 				return;
 			}
 			for (const auto &item : state->plugins) {
 				if (item.toObject().value(u"id"_q).toString() == id) {
-					QMessageBox::warning(dialog, u"AyuGram"_q,
+					QMessageBox::warning(dialog, u"BetterGram"_q,
 						u"Плагин с таким ID уже включён."_q);
 					return;
 				}

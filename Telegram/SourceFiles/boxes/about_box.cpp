@@ -50,7 +50,7 @@ rpl::producer<TextWithEntities> Text() {
 			"https://github.com/AyuGram/AyuGramDesktop/blob/dev/LICENSE")),
 		lt_github_link,
 		rpl::single(tr::link(
-			"GitHub",
+			"GitHub (AyuGram)",
 			"https://github.com/AyuGram/AyuGramDesktop")),
 		tr::marked);
 }
@@ -60,7 +60,7 @@ rpl::producer<TextWithEntities> Text() {
 void AboutBox(
 		not_null<Ui::GenericBox*> box,
 		Window::SessionController *controller) {
-	box->setTitle(rpl::single(u"AyuGram Desktop"_q));
+	box->setTitle(rpl::single(u"BetterGram"_q));
 
 	auto layout = box->verticalLayout();
 
@@ -91,6 +91,7 @@ void AboutBox(
 		Ui::AddSkip(layout, st::aboutSkip);
 	};
 
+	addText(rpl::single(TextWithEntities{ u"BetterGram · Telegram Desktop + AyuGram Desktop (Radolyn Labs)"_q }));
 	addText(Text());
 
 	box->addButton(tr::lng_close(), [=] { box->closeBox(); });

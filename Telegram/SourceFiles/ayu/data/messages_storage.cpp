@@ -133,6 +133,30 @@ void removeEditedMessage(ID fakeId) {
 	AyuDatabase::removeEditedMessage(fakeId);
 }
 
+void saveDeletedMessages(std::vector<not_null<HistoryItem*>> &pending) {
+	if (pending.size() < 2) {
+		std::erase_if(pending, SaveDeletedMessage);
+		return;
+	}
+	constexpr auto kBatchSize = 64;
+	auto batch = std::vector<DeletedMessage>();
+	std::erase_if(pending, [&](not_null<HistoryItem*> item) {
+		if (!MarkDeletedForStorage(item)) {
+			return false;
+		}
+		auto &message = batch.emplace_back();
+		Map(item, message);
+		if (message.text.empty()) {
+			batch.pop_back();
+		} else if (batch.size() == kBatchSize) {
+			AyuDatabase::addDeletedMessages(batch);
+			batch.clear();
+		}
+		return true;
+	});
+	AyuDatabase::addDeletedMessages(batch);
+}
+
 void addDeletedMessage(not_null<HistoryItem*> item) {
 	auto message = DeletedMessage();
 	Map(item, message);

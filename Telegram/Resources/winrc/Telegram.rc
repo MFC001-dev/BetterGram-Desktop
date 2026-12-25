@@ -60,11 +60,14 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "Radolyn Labs"
-            VALUE "FileDescription", "AyuGram Desktop"
+            VALUE "CompanyName", "BetterGram contributors"
+            VALUE "InternalName", "BetterGram"
+            VALUE "OriginalFilename", "BetterGram.exe"
+            VALUE "Comments", "Based on Telegram Desktop and AyuGram Desktop by Radolyn Labs"
+            VALUE "FileDescription", "BetterGram"
             VALUE "FileVersion", "7.5.4.0"
             VALUE "LegalCopyright", "Copyright (C) 2014-2026"
-            VALUE "ProductName", "AyuGram Desktop"
+            VALUE "ProductName", "BetterGram"
             VALUE "ProductVersion", "7.5.4.0"
         END
     END

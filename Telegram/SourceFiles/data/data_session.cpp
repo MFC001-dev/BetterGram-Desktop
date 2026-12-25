@@ -3372,7 +3372,7 @@ void Session::checkTTLs() {
 		}
 		expired.insert(expired.end(), items.begin(), items.end());
 	}
-	std::erase_if(expired, SaveDeletedMessage);
+	AyuMessages::saveDeletedMessages(expired);
 	if (!expired.empty()) {
 		notifyItemsAboutToBeDestroyed(expired);
 		for (const auto &item : expired) {
@@ -3516,7 +3516,7 @@ void Session::processMessagesDeleted(
 			affected->unknownMessageDeleted(messageId.v);
 		}
 	}
-	std::erase_if(toDestroy, SaveDeletedMessage);
+	AyuMessages::saveDeletedMessages(toDestroy);
 	if (!toDestroy.empty()) {
 		notifyItemsAboutToBeDestroyed(toDestroy);
 		for (const auto &item : toDestroy) {
@@ -3541,7 +3541,7 @@ void Session::processNonChannelMessagesDeleted(const QVector<MTPint> &data) {
 			historiesToCheck.emplace(history);
 		}
 	}
-	std::erase_if(toDestroy, SaveDeletedMessage);
+	AyuMessages::saveDeletedMessages(toDestroy);
 	if (!toDestroy.empty()) {
 		notifyItemsAboutToBeDestroyed(toDestroy);
 		for (const auto &item : toDestroy) {

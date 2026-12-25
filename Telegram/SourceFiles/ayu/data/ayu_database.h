@@ -32,6 +32,7 @@ void addEditedMessage(const EditedMessage &message);
 [[nodiscard]] bool hasRevisions(ID userId, ID dialogId, ID messageId);
 void removeEditedMessage(ID fakeId);
 
+void addDeletedMessages(const std::vector<DeletedMessage> &messages);
 void addDeletedMessage(const DeletedMessage &message);
 [[nodiscard]] std::vector<DeletedMessage> getDeletedMessages(
 	ID userId,

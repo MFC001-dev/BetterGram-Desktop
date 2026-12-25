@@ -18,10 +18,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #endif // TDESKTOP_ALLOW_CLOSED_ALPHA
 
 // used in Updater.cpp and Setup.iss for Windows
-constexpr auto AppId = "{53F49750-6209-4FBF-9CA8-7A333C87D666}"_cs;
-constexpr auto AppNameOld = "AyuGram for Windows"_cs;
-constexpr auto AppName = "AyuGram Desktop"_cs;
-constexpr auto AppFile = "AyuGram"_cs;
+constexpr auto AppId = "{84CCFD61-EB35-42A0-9B1B-91C1C2719ABB}"_cs;
+constexpr auto AppNameOld = "BetterGram for Windows"_cs;
+constexpr auto AppName = "BetterGram"_cs;
+constexpr auto AppFile = "BetterGram"_cs;
 constexpr auto AppVersion = 7005004;
 constexpr auto AppVersionStr = "7.5.4";
 constexpr auto AppBetaVersion = false;

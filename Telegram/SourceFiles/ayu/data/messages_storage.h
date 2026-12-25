@@ -19,6 +19,7 @@ void addEditedMessage(not_null<HistoryItem*> item);
 [[nodiscard]] bool hasRevisions(not_null<HistoryItem*> item);
 void removeEditedMessage(ID fakeId);
 
+void saveDeletedMessages(std::vector<not_null<HistoryItem*>> &pending);
 void addDeletedMessage(not_null<HistoryItem*> item);
 [[nodiscard]] std::vector<AyuMessageBase> getDeletedMessages(
 	not_null<PeerData*> peer,

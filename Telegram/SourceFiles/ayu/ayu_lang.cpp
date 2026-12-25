@@ -226,6 +226,23 @@ void AyuLanguage::applyLanguageJson(const QJsonDocument &doc) {
 			key.chop(pcSuffix.size());
 		}
 
+		// Keep upstream credits, channel names and links intact in language packs.
+		if (key == u"ayu_FirstLaunchAlert"_q) {
+			val.prepend(u"BetterGram · Telegram Desktop + AyuGram Desktop\n\n"_q);
+		} else if (key == u"ayu_AyuPreferences"_q
+			|| key == u"ayu_KeepAliveService"_q
+			|| key == u"ayu_ReduceNetworkActivityDescription"_q
+			|| key == u"ayu_ResetSettingsConfirmation"_q
+			|| key == u"ayu_ExportDataTitle"_q
+			|| key == u"ayu_ImportDataTitle"_q
+			|| key == u"ayu_AyuAttachments"_q
+			|| key == u"ayu_AyuDatabase"_q
+			|| key == u"ayu_IntroAbout"_q
+			|| key == u"ayu_UpdateAyuGram"_q) {
+			val.replace(u"AyuGram Desktop"_q, u"BetterGram"_q);
+			val.replace(u"AyuGram"_q, u"BetterGram"_q);
+		}
+
 		const auto hasD1 = val.contains(u"%1$d"_q);
 		const auto hasD2 = val.contains(u"%2$d"_q);
 		const auto hasS1 = val.contains(u"%1$s"_q);

@@ -842,7 +842,7 @@ bool isMessageSavable(const not_null<HistoryItem*> item) {
 	return true;
 }
 
-bool SaveDeletedMessage(not_null<HistoryItem*> item) {
+bool MarkDeletedForStorage(not_null<HistoryItem*> item) {
 	if (!isMessageSavable(item)) {
 		return false;
 	}
@@ -850,6 +850,13 @@ bool SaveDeletedMessage(not_null<HistoryItem*> item) {
 		item->applyTTL(0);
 	}
 	item->setDeleted();
+	return true;
+}
+
+bool SaveDeletedMessage(not_null<HistoryItem*> item) {
+	if (!MarkDeletedForStorage(item)) {
+		return false;
+	}
 	AyuMessages::addDeletedMessage(item);
 	return true;
 }

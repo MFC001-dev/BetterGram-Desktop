@@ -378,6 +378,39 @@ void addDeletedMessage(const DeletedMessage &message) {
 	}
 }
 
+void addDeletedMessages(const std::vector<DeletedMessage> &messages) {
+	if (messages.empty()) {
+		return;
+	}
+	if (messages.size() == 1) {
+		addDeletedMessage(messages.front());
+		return;
+	}
+	{
+		std::lock_guard lock(databaseMutex);
+		try {
+			storage.begin_transaction();
+			for (const auto &message : messages) {
+				storage.insert(message);
+			}
+			storage.commit();
+			return;
+		} catch (const std::exception &ex) {
+			LOG(("Could not save message batch: %1").arg(ex.what()));
+			try {
+				storage.rollback();
+			} catch (...) {
+				// The transaction outcome is unknown. Do not risk duplicating rows.
+				return;
+			}
+		}
+	}
+	// Preserve the original per-row behavior if one row was rejected.
+	for (const auto &message : messages) {
+		addDeletedMessage(message);
+	}
+}
+
 std::vector<DeletedMessage> getDeletedMessages(
 		ID userId,
 		ID dialogId,

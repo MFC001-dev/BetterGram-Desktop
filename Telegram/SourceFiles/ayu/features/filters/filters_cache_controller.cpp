@@ -15,6 +15,11 @@
 #include "history/history_item.h"
 #include "rpl/event_stream.h"
 
+#include "main/main_session.h"
+
+#include <array>
+#include <map>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <unordered_set>
@@ -37,8 +42,31 @@ rpl::producer<> updates() {
 
 std::shared_ptr<const Cache> cache;
 
-std::unordered_map<long long, std::unordered_map<int64, bool>> filteredMessages;
-std::unordered_set<BareId> dialogsWithHiddenBlockedMessages; // purely for show / hide filtered messages
+namespace {
+
+using DialogKey = std::pair<uint64, uint64>;
+
+DialogKey Key(not_null<PeerData*> peer) {
+	return { peer->session().uniqueId(), peer->id.value };
+}
+
+// A collision only causes re-evaluation. Positive matches must remain
+// available for grouped messages and the "show filtered" action.
+struct NonMatch {
+	DialogKey dialog = {};
+	int64 message = 0;
+};
+
+std::array<NonMatch, 8192> nonMatches = {};
+std::map<DialogKey, std::unordered_set<int64>> filteredMessages;
+std::set<DialogKey> dialogsWithHiddenBlockedMessages;
+
+NonMatch &Slot(DialogKey dialog, int64 message) {
+	const auto hash = dialog.first * 31 + dialog.second * 131 + uint64(message);
+	return nonMatches[hash % nonMatches.size()];
+}
+
+} // namespace
 
 std::shared_ptr<const Cache> buildCache() {
 	const auto filters = AyuDatabase::getAllRegexFilters();
@@ -99,6 +127,7 @@ void rebuildCache() {
 		const auto filteredLock = std::lock_guard(filteredMessagesMutex);
 		cache = std::move(next);
 		filteredMessages.clear();
+		nonMatches.fill(NonMatch{});
 		dialogsWithHiddenBlockedMessages.clear();
 	}
 }
@@ -146,41 +175,31 @@ std::shared_ptr<const Cache> snapshot() {
 }
 
 std::optional<bool> isFiltered(not_null<HistoryItem*> item) {
+	const auto key = Key(item->history()->peer);
+	const auto id = item->id.bare;
 	const auto lock = std::lock_guard(filteredMessagesMutex);
-	const auto dialogIt = filteredMessages.find(item->history()->peer->id.value);
-
-	if (dialogIt == filteredMessages.end()) {
-		return std::nullopt;
+	const auto it = filteredMessages.find(key);
+	if (it != filteredMessages.end() && it->second.contains(id)) {
+		return true;
 	}
-
-	const auto it = dialogIt->second.find(item->id.bare);
-	if (it == dialogIt->second.end()) {
-		return std::nullopt;
+	const auto &slot = Slot(key, id);
+	if (slot.dialog == key && slot.message == id) {
+		return false;
 	}
-
-	return it->second;
+	return std::nullopt;
 }
 
 bool hasFilteredMessages(not_null<PeerData*> peer) {
+	const auto key = Key(peer);
 	const auto lock = std::lock_guard(filteredMessagesMutex);
-	if (dialogsWithHiddenBlockedMessages.contains(peer->id.value)) {
-		return true;
-	}
-	const auto dialogIt = filteredMessages.find(peer->id.value);
-	if (dialogIt == filteredMessages.end()) {
-		return false;
-	}
-	for (const auto &entry : dialogIt->second) {
-		if (entry.second) {
-			return true;
-		}
-	}
-	return false;
+	return dialogsWithHiddenBlockedMessages.contains(key)
+		|| filteredMessages.contains(key);
 }
 
 void putHiddenBlockedMessage(not_null<HistoryItem*> item) {
+	const auto key = Key(item->history()->peer);
 	const auto lock = std::lock_guard(filteredMessagesMutex);
-	dialogsWithHiddenBlockedMessages.insert(item->history()->peer->id.value);
+	dialogsWithHiddenBlockedMessages.insert(key);
 }
 
 void putFiltered(
@@ -194,28 +213,35 @@ void putFiltered(
 	}
 
 	const auto filteredLock = std::lock_guard(filteredMessagesMutex);
-	auto &dialog = filteredMessages[item->history()->peer->id.value];
-	dialog[item->id.bare] = res;
-	if (group && res) {
+	const auto key = Key(item->history()->peer);
+	const auto id = item->id.bare;
+	if (!res) {
+		Slot(key, id) = NonMatch{ key, id };
+		return;
+	}
+	auto &dialog = filteredMessages[key];
+	dialog.insert(id);
+	if (group) {
 		for (const auto &groupItem : group->items) {
-			dialog[groupItem->id.bare] = true;
+			dialog.insert(groupItem->id.bare);
 		}
 	}
 }
 
 void invalidateSingle(not_null<HistoryItem*> item) {
-	const auto dialogIt = filteredMessages.find(item->history()->peer->id.value);
-
-	if (dialogIt == filteredMessages.end()) {
-		return;
+	const auto key = Key(item->history()->peer);
+	const auto id = item->id.bare;
+	auto &slot = Slot(key, id);
+	if (slot.dialog == key && slot.message == id) {
+		slot = NonMatch{};
 	}
-
-	const auto it = dialogIt->second.find(item->id.bare);
-	if (it == dialogIt->second.end()) {
-		return;
+	const auto it = filteredMessages.find(key);
+	if (it != filteredMessages.end()) {
+		it->second.erase(id);
+		if (it->second.empty()) {
+			filteredMessages.erase(it);
+		}
 	}
-
-	dialogIt->second.erase(it);
 }
 
 void invalidate(not_null<HistoryItem*> item) {

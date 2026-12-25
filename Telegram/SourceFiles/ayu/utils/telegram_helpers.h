@@ -108,6 +108,7 @@ QString getPeerDC(not_null<PeerData*> peer);
 int getScheduleTime(int64 sumSize);
 
 bool isMessageSavable(not_null<HistoryItem*> item);
+[[nodiscard]] bool MarkDeletedForStorage(not_null<HistoryItem*> item);
 [[nodiscard]] bool SaveDeletedMessage(not_null<HistoryItem*> item);
 
 void searchUserById(
