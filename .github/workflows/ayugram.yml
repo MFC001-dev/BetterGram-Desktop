@@ -89,13 +89,16 @@ jobs:
         with:
           ref: ${{ env.REVISION }}
           path: td
-          submodules: recursive
           persist-credentials: false
-      - name: Move checked out source into the cached build layout
+      - name: Copy the main repository and check out submodules in place
         shell: pwsh
         run: |
-          robocopy td "$env:USERPROFILE\TBuild\td" /E /MOVE /R:2 /W:2 /NFL /NDL /NJH /NP
-          if ($LASTEXITCODE -ge 8) { throw "Cannot move sources to the build drive" }
+          robocopy td "$env:USERPROFILE\TBuild\td" /E /R:1 /W:1 /NFL /NDL /NJH /NP
+          if ($LASTEXITCODE -ge 8) { throw "Cannot copy sources to the build drive" }
+          git -C TBuild/td submodule sync --recursive
+          if ($LASTEXITCODE) { throw "Submodule sync failed" }
+          git -C TBuild/td -c protocol.version=2 submodule update --init --force --depth=1 --recursive --jobs=4
+          if ($LASTEXITCODE) { throw "Submodule checkout failed" }
           git -C TBuild/td submodule status --recursive
           if ($LASTEXITCODE) { throw "Submodule checkout incomplete" }
       - uses: Eden-CI/msvc-dev-cmd@1bd71f95d6f3d1b2b3395b335cc63bcdc90cf223
