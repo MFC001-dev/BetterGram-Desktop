@@ -1,0 +1,21 @@
+__id__ = "upper"
+__name__ = "Uppercase /upper"
+__version__ = "1.0"
+__description__ = "Turn /upper text into TEXT."
+__author__ = "AyuGram-Next"
+
+from base_plugin import BasePlugin, HookStrategy, HookResult
+
+
+class Upper(BasePlugin):
+    def on_plugin_load(self):
+        self.add_on_send_message_hook(priority=10)
+
+    def on_send_message_hook(self, account, params):
+        if not params.message.startswith("/upper "):
+            return HookResult()
+        value = params.message[7:].strip()
+        if not value:
+            return HookResult(strategy=HookStrategy.CANCEL)
+        params.message = value.upper()
+        return HookResult(strategy=HookStrategy.MODIFY, params=params)

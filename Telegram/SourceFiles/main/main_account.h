@@ -34,6 +34,10 @@ public:
 	Account(not_null<Domain*> domain, const QString &dataName, int index);
 	~Account();
 
+	[[nodiscard]] int storageIndex() const {
+		return _storageIndex;
+	}
+
 	[[nodiscard]] Domain &domain() const {
 		return *_domain;
 	}
@@ -142,6 +146,7 @@ private:
 	void loggedOut();
 	void destroySession(DestroyReason reason);
 
+	const int _storageIndex;
 	const not_null<Domain*> _domain;
 	const std::unique_ptr<Storage::Account> _local;
 

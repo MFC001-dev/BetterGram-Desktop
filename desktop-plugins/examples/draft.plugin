@@ -1,0 +1,17 @@
+__id__ = "draft"
+__name__ = "Keep /draft unsent"
+__version__ = "1.0"
+__description__ = "Cancel sending a message that starts with /draft."
+__author__ = "AyuGram-Next"
+
+from base_plugin import BasePlugin, HookStrategy, HookResult
+
+
+class Draft(BasePlugin):
+    def on_plugin_load(self):
+        self.add_on_send_message_hook(priority=50)
+
+    def on_send_message_hook(self, account, params):
+        if params.message.split(maxsplit=1)[:1] == ["/draft"]:
+            return HookResult(strategy=HookStrategy.CANCEL)
+        return HookResult()

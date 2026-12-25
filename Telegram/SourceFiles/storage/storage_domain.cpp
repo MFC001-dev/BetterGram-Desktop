@@ -627,7 +627,11 @@ Domain::StartModernResult Domain::startModern(
 	LOG(("App Info: reading encrypted info..."));
 	auto count = qint32();
 	info.stream >> count;
-	if (count <= 0 || count > Main::Domain::kPremiumMaxAccounts) {
+	// Bound the number of records by the decrypted bytes, including
+	// profiles written before the optional active index was introduced.
+	if (!CheckStreamStatus(info.stream)
+		|| count <= 0
+		|| count > info.buffer.bytesAvailable() / qint64(sizeof(qint32))) {
 		LOG(("App Error: bad accounts count: %1").arg(count));
 		return StartModernResult::Failed;
 	}
@@ -641,7 +645,7 @@ Domain::StartModernResult Domain::startModern(
 		auto index = qint32();
 		info.stream >> index;
 		if (index >= 0
-			&& index < Main::Domain::kPremiumMaxAccounts
+			&& index < std::numeric_limits<qint32>::max()
 			&& tried.emplace(index).second) {
 			auto account = std::make_unique<Main::Account>(
 				_owner,
@@ -692,7 +696,7 @@ QByteArray Domain::prepareAccountsInfo() const {
 	Expects(_localKey != nullptr);
 
 	const auto &list = _owner->accounts();
-	auto keySize = sizeof(qint32) + sizeof(qint32) * list.size();
+	const auto keySize = sizeof(qint32) * (list.size() + 2);
 
 	EncryptedDescriptor info(keySize);
 	info.stream << qint32(list.size());

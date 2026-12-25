@@ -238,6 +238,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/plugins/text_plugins.h"
 #include "ayu/features/filters/filters_cache_controller.h"
 #include "ayu/features/forward/ayu_forward.h"
 #include "ayu/features/message_shot/message_shot.h"
@@ -6431,12 +6432,36 @@ void HistoryWidget::send(Api::SendOptions options, bool withAiStyle) {
 	if (withAiStyle && interceptSendWithAiStyle(options)) {
 		return;
 	}
-	sendTextWithTags(
-		_field->getTextWithAppliedMarkdown(),
-		true,
-		options,
-		nullptr,
-		true);
+	const auto draft = _field->getTextWithAppliedMarkdown();
+	if (draft.text.trimmed().isEmpty() || !AyuPlugins::Enabled(&session())) {
+		sendTextWithTags(draft, true, options, nullptr, true);
+		return;
+	}
+	const auto history = _history;
+	const auto reply = replyTo();
+	AyuPlugins::Filter(&session(), this, draft.text, [=](
+			QString result,
+			QString error) {
+		if (Core::App().passcodeLocked()
+			|| _history != history
+			|| _editMsgId
+			|| !_field
+			|| replyTo() != reply
+			|| _field->getTextWithAppliedMarkdown() != draft) {
+			return;
+		}
+		if (!error.isEmpty()) {
+			controller()->showToast(error);
+		} else if (result == draft.text) {
+			sendTextWithTags(draft, true, options, nullptr, true);
+		} else if (!draft.tags.isEmpty()) {
+			controller()->showToast(u"Плагин изменил форматированный текст. "
+				"Проверьте черновик перед отправкой."_q);
+		} else {
+			// Never attach the preview or entity offsets from the old text.
+			sendTextWithTags({ result, {} }, false, options, nullptr, true);
+		}
+	});
 }
 
 void HistoryWidget::sendRichDraft(

@@ -46,7 +46,8 @@ constexpr auto kWideIdsTag = ~uint64(0);
 } // namespace
 
 Account::Account(not_null<Domain*> domain, const QString &dataName, int index)
-: _domain(domain)
+: _storageIndex(index)
+, _domain(domain)
 , _local(std::make_unique<Storage::Account>(
 	this,
 	ComposeDataString(dataName, index))) {

@@ -15,6 +15,7 @@
 #include "ayu/ui/settings/settings_other.h"
 #include "ayu/ui/ayu_logo.h"
 #include "ayu/ayu_settings.h"
+#include "ayu/plugins/text_plugins.h"
 #include "core/version.h"
 #include "data/data_chat_participant_status.h"
 #include "settings/sections/settings_main.h"
@@ -132,6 +133,15 @@ void BuildCategories(SectionBuilder &builder) {
 		.targetSection = AyuOther::Id(),
 		.icon = { &st::menuIconFave },
 	});
+#ifdef Q_OS_WIN
+	const auto controller = builder.controller();
+	builder.addButton({
+		.id = u"ayu/plugins"_q,
+		.title = rpl::single(u"Плагины exteraGram"_q),
+		.icon = { &st::menuIconShowAll },
+		.onClick = [=] { AyuPlugins::Manage(&controller->session()); },
+	});
+#endif
 }
 
 void BuildLinks(SectionBuilder &builder) {

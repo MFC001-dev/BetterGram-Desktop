@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "tgw/tgw_storage_disk.h"
 
 #include "main/main_account.h"
+#include "main/main_domain.h"
 #include "storage/details/storage_file_utilities.h"
 #include "twidget/sdk_policy.h"
 
@@ -171,7 +172,18 @@ bool IsPageKey(FullMsgId key) {
 	return !key.msg && peerToUser(key.peer);
 }
 
+QString ExtraWidgetsFolder(not_null<Main::Domain*> domain) {
+	auto first = Main::Account(domain, domain->dataName(), 0);
+	auto path = first.local().basePath();
+	path.chop(1);
+	return path + u"_tgw/"_q;
+}
+
 QString StorageFolder(not_null<Main::Account*> account) {
+	if (account->storageIndex() >= kLegacyWidgetSlots) {
+		return ExtraWidgetsFolder(&account->domain())
+			+ QString::number(account->storageIndex()) + QChar('/');
+	}
 	return account->local().basePath() + u"tgw/"_q;
 }
 

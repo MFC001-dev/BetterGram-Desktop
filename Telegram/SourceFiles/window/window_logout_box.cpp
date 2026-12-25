@@ -98,19 +98,14 @@ void ShowLogoutOptions(
 			}));
 		};
 		const auto &domain = session->domain();
-		if (domain.accounts().size() < domain.maxAccounts()) {
-			addRow(
-				tr::lng_menu_add_account(),
-				tr::lng_logout_add_account_about(),
-				st::logoutIconAddAccount,
-				[=] {
-					auto &domain = session->domain();
-					if (domain.accounts().size() < domain.maxAccounts()) {
-						Core::App().setActivePrimaryWindow(window);
-						domain.addActivated(MTP::Environment{});
-					}
-				});
-		}
+		addRow(
+			tr::lng_menu_add_account(),
+			tr::lng_logout_add_account_about(),
+			st::logoutIconAddAccount,
+			[=] {
+				Core::App().setActivePrimaryWindow(window);
+				session->domain().addActivated(MTP::Environment{});
+			});
 		const auto openSettings = [=](Settings::Type section) {
 			window->invokeForSessionController(
 				&session->account(),

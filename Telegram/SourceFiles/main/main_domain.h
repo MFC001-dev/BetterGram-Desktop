@@ -36,11 +36,12 @@ public:
 		std::unique_ptr<Account> account;
 	};
 
-	static constexpr auto kMaxAccounts = 100;
-	static constexpr auto kPremiumMaxAccounts = 200;
-
 	explicit Domain(const QString &dataName);
 	~Domain();
+
+	[[nodiscard]] const QString &dataName() const {
+		return _dataName;
+	}
 
 	[[nodiscard]] bool started() const;
 	[[nodiscard]] Storage::StartResult start(const QByteArray &passcode);
@@ -64,9 +65,6 @@ public:
 
 	void resetWithForgottenPasscode();
 	void finish();
-
-	[[nodiscard]] int maxAccounts() const;
-	[[nodiscard]] rpl::producer<int> maxAccountsChanges() const;
 
 	[[nodiscard]] Storage::Domain &local() const {
 		return *_local;
@@ -161,7 +159,6 @@ private:
 	bool _unreadBadgeUpdateScheduled = false;
 	bool _passcodeDeriving = false;
 
-	rpl::variable<int> _lastMaxAccounts;
 
 	rpl::lifetime _activeLifetime;
 	rpl::lifetime _lifetime;

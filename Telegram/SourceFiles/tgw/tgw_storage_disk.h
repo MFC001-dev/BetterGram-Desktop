@@ -31,6 +31,10 @@ struct StorageMeta {
 [[nodiscard]] FullMsgId PageKey(PeerId bot);
 [[nodiscard]] bool IsPageKey(FullMsgId key);
 
+// Older builds placed up to 200 independent folders under account paths.
+// A locked profile reset must also remove new slots without knowing the key.
+inline constexpr auto kLegacyWidgetSlots = 200;
+[[nodiscard]] QString ExtraWidgetsFolder(not_null<Main::Domain*> domain);
 [[nodiscard]] QString StorageFolder(not_null<Main::Account*> account);
 void EraseStorageFolder(const QString &folder);
 

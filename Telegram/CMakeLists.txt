@@ -143,6 +143,8 @@ PRIVATE
 nice_target_link_libraries(Telegram PRIVATE tdesktop::td_mac_touchbar)
 
 set(ayugram_files
+        ayu/plugins/text_plugins.cpp
+        ayu/plugins/text_plugins.h
         ayu/ayu_worker.cpp
         ayu/ayu_worker.h
         ayu/ayu_url_handlers.cpp
