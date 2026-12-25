@@ -112,6 +112,7 @@ filter_test = r"""
 #include <mutex>
 #include <optional>
 #include <set>
+#include <string>
 #include <unordered_set>
 #include <vector>
 using uint64 = unsigned long long;
@@ -132,6 +133,8 @@ struct HistoryItem {
 };
 namespace Data { struct Group { std::vector<HistoryItem*> items; }; }
 std::mutex cacheMutex, filteredMessagesMutex;
+// Persistence is covered by the SQLite harness below; here it is a no-op.
+void flushFilterCachePersistLocked() {}
 """ + section(filters, 'std::shared_ptr<const Cache> cache;', 'std::shared_ptr<const Cache> buildCache()') + section(filters, 'std::optional<bool> isFiltered(', 'void invalidate(not_null') + r"""
 int main() {
     PeerData one{1,{99}}, two{2,{99}};
