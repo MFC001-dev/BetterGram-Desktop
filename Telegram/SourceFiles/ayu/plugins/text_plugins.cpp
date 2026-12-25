@@ -62,21 +62,26 @@ void Run(
 		process->deleteLater();
 		call(std::move(reply));
 	};
-	QObject::connect(process, &QProcess::errorOccurred, process, [=] {
-		process->kill();
-		finish({});
-	});
+	// On a timeout, let Qt reap the child before completing the request.
+	// A failed start is the only error with no finished signal.
+	const auto aborted = std::make_shared<bool>(false);
+	const auto abortRun = [=] {
+		*aborted = true;
+		if (process->state() == QProcess::NotRunning) {
+			finish({});
+		} else {
+			process->kill();
+		}
+	};
+	QObject::connect(process, &QProcess::errorOccurred, process, abortRun);
 	QObject::connect(process, &QProcess::finished, process, [=] {
 		const auto bytes = process->readAllStandardOutput();
-		finish((process->exitStatus() == QProcess::NormalExit
+		finish((!*aborted && process->exitStatus() == QProcess::NormalExit
 			&& process->exitCode() == 0 && bytes.size() <= 1024 * 1024)
 			? QJsonDocument::fromJson(bytes).object()
 			: QJsonObject());
 	});
-	QTimer::singleShot(5000, process, [=] {
-		process->kill();
-		finish({});
-	});
+	QTimer::singleShot(5000, process, abortRun);
 	QObject::connect(process, &QProcess::started, process, [=] {
 		process->write(QJsonDocument(request).toJson(QJsonDocument::Compact));
 		process->closeWriteChannel();
@@ -229,7 +234,7 @@ void Filter(
 		{ u"text"_q, text },
 		{ u"plugins"_q, state->plugins },
 	}, [=](QJsonObject result) {
-		release->busy = false;
+		(void)release;
 		const auto status = result.value(u"status"_q).toString();
 		const auto settings = result.value(u"settings"_q).toArray();
 		const auto value = result.value(u"text"_q).toString();
