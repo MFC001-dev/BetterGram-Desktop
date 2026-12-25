@@ -287,7 +287,8 @@ jobs:
             cp LICENSE LEGAL modules/licenses/
             test -s modules/licenses/LICENSE
             test -s modules/licenses/LEGAL
-            grep -E '^[0-9a-f]{64}  (BetterGram[.]exe$|modules/|desktop-plugins/)' SHA256SUMS > ../portable.sha256
+            # Windows sha256sum writes "<hash> *<name>" (binary marker), Linux "<hash>  <name>".
+            grep -E '^[0-9a-f]{64} +\*?(BetterGram[.]exe$|modules/|desktop-plugins/)' SHA256SUMS > ../portable.sha256 || { echo "::error::No SHA256SUMS lines matched the portable pattern"; exit 1; }
             sha256sum modules/licenses/LICENSE modules/licenses/LEGAL >> ../portable.sha256
             zip -q -r "../$archive" BetterGram.exe modules desktop-plugins
           )
