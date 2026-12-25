@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/streaming/media_streaming_instance.h"
 #include "media/streaming/media_streaming_player.h"
 #include "media/streaming/media_streaming_utility.h"
+#include "ui/cached_round_corners.h"
 #include "ui/chat/chat_style.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/effects/spoiler_mess.h"
@@ -761,7 +762,6 @@ bool Photo::paintUserpicFrame(
 		if (AyuUserpic::ShouldOverrideShape(shape)) {
 			AyuUserpic::ApplyFrameRounding(
 				request,
-				_streamed->roundingCorners,
 				_streamed->roundingMask,
 				size);
 		} else if (forum) {

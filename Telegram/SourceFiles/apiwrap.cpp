@@ -4897,7 +4897,6 @@ void ApiWrap::sendRichMessage(
 
 	const auto history = action.history;
 	const auto peer = history->peer;
-	const auto summary = Iv::FlattenRichPageSummary(page);
 	applyGhostScheduling(action, summary.text);
 	const auto ephemeral = !action.options.scheduled
 		&& !action.options.shortcutId
