@@ -10,6 +10,10 @@ on:
         description: Successful Telegram x64 run ID on main
         type: string
         required: true
+      publish:
+        description: Publish one private pre-release ZIP with modules after verification
+        type: boolean
+        default: false
 permissions: {}
 concurrency: ayugram-port-x64
 jobs:
@@ -149,19 +153,101 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum --quiet -c libraries.sha256
-          mkdir -p ../result
+          mkdir -p ../result/modules/x64/d3d
+          cp td/out/Debug/modules/x64/TelegramWidgetHelper.exe ../result/modules/x64/
+          cp td/out/Debug/modules/x64/d3d/d3dcompiler_47.dll ../result/modules/x64/d3d/
+          cp td/LICENSE td/LEGAL ../result/
+          cmp td/cmake/win_directx_helper/modules/x64/d3d/d3dcompiler_47.dll ../result/modules/x64/d3d/d3dcompiler_47.dll
           cp libraries.sha256 td/out/Debug/AyuGram.exe ../result/
           cp -r td/desktop-plugins ../result/
           git -C td submodule status --recursive > ../result/submodules.txt
           cd ../result
           printf '%s\n%s\n' "$REVISION" "$KEY" > source.txt
-          sha256sum AyuGram.exe libraries.sha256 source.txt submodules.txt > SHA256SUMS
-          find desktop-plugins -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >> SHA256SUMS
+          test -s modules/x64/TelegramWidgetHelper.exe
+          test -s modules/x64/d3d/d3dcompiler_47.dll
+          test -s desktop-plugins/python/python.exe
+          sha256sum AyuGram.exe libraries.sha256 source.txt submodules.txt LICENSE LEGAL > SHA256SUMS
+          find desktop-plugins modules -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >> SHA256SUMS
           sha256sum --quiet -c SHA256SUMS
           echo "Verified $(wc -l < libraries.sha256) libraries and $(wc -l < SHA256SUMS) artifact files." >> "$GITHUB_STEP_SUMMARY"
+      - name: Check x64 executable headers and run plugin tests from the package
+        shell: pwsh
+        working-directory: result
+        run: |
+          foreach ($file in 'AyuGram.exe','modules/x64/TelegramWidgetHelper.exe','modules/x64/d3d/d3dcompiler_47.dll','desktop-plugins/python/python.exe') {
+            $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead((Resolve-Path $file).Path))
+            try {
+              if ($reader.ReadUInt16() -ne 0x5a4d) { throw "Missing MZ header in $file" }
+              $reader.BaseStream.Position = 0x3c
+              $reader.BaseStream.Position = $reader.ReadUInt32()
+              if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) { throw "Invalid x64 PE in $file" }
+            } finally { $reader.Dispose() }
+          }
+          .\desktop-plugins\python\python.exe -I -S .\desktop-plugins\test_host.py
+          if ($LASTEXITCODE) { throw "Packaged plugin runtime failed" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: AyuGram-7.5.4-x64-debug
           path: result/
           if-no-files-found: error
           retention-days: 14
+  prerelease:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: [sources, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REVISION: ${{ needs.sources.outputs.revision }}
+      DIGEST: ${{ needs.sources.outputs.digest }}
+    steps:
+      - name: Verify and publish one portable ZIP in the private repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO" --jq .private)" = true
+          gh run download "$GITHUB_RUN_ID" -n AyuGram-7.5.4-x64-debug -D AyuGram
+          (
+            cd AyuGram
+            test "$(head -n1 source.txt)" = "$REVISION"
+            echo "$DIGEST  libraries.sha256" | sha256sum -c -
+            sha256sum --quiet -c SHA256SUMS
+            test -s AyuGram.exe
+            test -s modules/x64/TelegramWidgetHelper.exe
+            test -s modules/x64/d3d/d3dcompiler_47.dll
+            test -s desktop-plugins/python/python.exe
+            test -s desktop-plugins/host.py
+            test -s desktop-plugins/examples/upper.plugin
+            test -s desktop-plugins/examples/draft.plugin
+            test ! -d tdata
+            test -z "$(find . -type l -print -quit)"
+          )
+          archive="AyuGram-Next-7.5.4-win-x64-$GITHUB_RUN_NUMBER.zip"
+          tag="v7.5.4-ayu.$GITHUB_RUN_NUMBER"
+          zip -q -r "$archive" AyuGram
+          unzip -tq "$archive"
+          unzip -q "$archive" -d check
+          (cd check/AyuGram && sha256sum --quiet -c SHA256SUMS)
+          hash=$(sha256sum "$archive" | cut -d' ' -f1)
+          cat > notes.md <<EOF
+          **Windows x64 · Debug · тестовая сборка без цифровой подписи и автообновления.**
+
+          Распакуйте ZIP целиком в отдельную папку. Запустите AyuGram.exe. Сохраните рядом папки modules и desktop-plugins. Для проверки используйте отдельный профиль.
+
+          Основа — Telegram Desktop 7.5.4 и код AyuGram Desktop 7.5.1. Снят локальный лимит аккаунтов. Серверные правила Telegram остаются в силе.
+
+          В настройках AyuGram откройте «Плагины exteraGram». Поддерживаются Python-плагины для исходящего текста основного чата без Java и Android API. Примеры upper.plugin и draft.plugin находятся в desktop-plugins/examples. Загружайте только проверенный код. Плагины выполняются с правами пользователя Windows и могут читать исходящий текст.
+
+          SHA-256 ZIP — $hash
+
+          Исходный код — $REVISION
+
+          [Сборка и проверки]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)
+          EOF
+          gh release create "$tag" "$archive" --target "$REVISION" --prerelease --title "AyuGram Next 7.5.4 · Windows x64 · #$GITHUB_RUN_NUMBER" --notes-file notes.md
+          gh release view "$tag" --json url,assets,isPrerelease --jq '.url, .assets[].name' >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256 $hash" >> "$GITHUB_STEP_SUMMARY"
