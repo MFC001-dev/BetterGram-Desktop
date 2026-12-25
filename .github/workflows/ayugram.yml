@@ -142,6 +142,7 @@ jobs:
           .\python\python.exe -I -S test_host.py
           if ($LASTEXITCODE) { throw "Plugin tests failed" }
       - name: Compile BetterGram with private Telegram API credentials
+        id: compile
         shell: pwsh
         working-directory: TBuild/td
         env:
@@ -190,10 +191,10 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum --quiet -c libraries.sha256
-          mkdir -p ../result/modules/x64/d3d ../result/modules/licenses
+          mkdir -p ../result/modules/x64/d3d
           cp td/out/Debug/modules/x64/TelegramWidgetHelper.exe ../result/modules/x64/
           cp td/out/Debug/modules/x64/d3d/d3dcompiler_47.dll ../result/modules/x64/d3d/
-          cp td/LICENSE td/LEGAL ../result/modules/licenses/
+          cp td/LICENSE td/LEGAL ../result/
           cmp td/cmake/win_directx_helper/modules/x64/d3d/d3dcompiler_47.dll ../result/modules/x64/d3d/d3dcompiler_47.dll
           cp libraries.sha256 td/out/Debug/BetterGram.exe ../result/
           cp -r td/desktop-plugins ../result/
@@ -203,7 +204,7 @@ jobs:
           test -s modules/x64/TelegramWidgetHelper.exe
           test -s modules/x64/d3d/d3dcompiler_47.dll
           test -s desktop-plugins/python/python.exe
-          sha256sum BetterGram.exe libraries.sha256 source.txt submodules.txt > SHA256SUMS
+          sha256sum BetterGram.exe libraries.sha256 source.txt submodules.txt LICENSE LEGAL > SHA256SUMS
           find desktop-plugins modules -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >> SHA256SUMS
           sha256sum --quiet -c SHA256SUMS
           echo "Verified $(wc -l < libraries.sha256) libraries and $(wc -l < SHA256SUMS) artifact files." >> "$GITHUB_STEP_SUMMARY"
@@ -228,6 +229,21 @@ jobs:
           path: result/
           if-no-files-found: error
           retention-days: 14
+      - name: Retain only client files if packaging fails after a successful compile
+        if: failure() && steps.compile.outcome == 'success' && github.event.repository.private
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: BetterGram-x64-recovery
+          path: |
+            TBuild/td/out/Debug/BetterGram.exe
+            TBuild/td/out/Debug/modules/x64/TelegramWidgetHelper.exe
+            TBuild/td/out/Debug/modules/x64/d3d/d3dcompiler_47.dll
+            TBuild/td/desktop-plugins/
+            TBuild/td/LICENSE
+            TBuild/td/LEGAL
+            TBuild/libraries.sha256
+          if-no-files-found: error
+          retention-days: 2
   prerelease:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     needs: [sources, windows]
@@ -267,9 +283,12 @@ jobs:
           tag="v7.5.4-bettergram.$GITHUB_RUN_NUMBER"
           (
             cd BetterGram
+            mkdir -p modules/licenses
+            cp LICENSE LEGAL modules/licenses/
             test -s modules/licenses/LICENSE
             test -s modules/licenses/LEGAL
             grep -E '^[0-9a-f]{64}  (BetterGram[.]exe$|modules/|desktop-plugins/)' SHA256SUMS > ../portable.sha256
+            sha256sum modules/licenses/LICENSE modules/licenses/LEGAL >> ../portable.sha256
             zip -q -r "../$archive" BetterGram.exe modules desktop-plugins
           )
           unzip -tq "$archive"
