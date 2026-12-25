@@ -18,6 +18,8 @@ PATCH_SHA = '44728e3a6ca130a5d54616867a64bf9f4d2ec37076471fba080aeb7d3f126951'
 UPDATES = [
     ('desktop.patch.gz', 'a7a915a20325709ef0bd3a0c71eb546af7b4d8d463ab4fbe07c6d66229452f6e',
      'caed4772051cbe9f8cb68ee57e741fb707a3ed4e'),
+    ('plugin-timeout.patch.gz', '43734b8f3d4cf0477197e0a587ea73fd0a1c9d3c47641e6055a69c735a3d5134',
+     '5fe142c4bd66bc043e8170392807052047b25b62'),
 ]
 BASE_BRANCH = 'telegram-7.5.4'
 PORT_BRANCH = 'desktop'
@@ -107,7 +109,7 @@ def publish(base, port):
                 git('read-tree', '--prefix=.github/workflows/', workflows, env=env)
                 tree = git('write-tree', env=env)
             parent = existing
-            message = 'Update AyuGram with local account slots and exteraGram text plugins'
+            message = 'Update verified AyuGram Desktop sources and Windows plugin support'
         return git('commit-tree', tree, '-p', parent, '-m', message)
 
     baseline = ensure_branch(
