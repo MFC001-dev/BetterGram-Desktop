@@ -15,27 +15,28 @@ jobs:
     steps:
       - name: Download run7 artifact and inspect what prerelease rejects
         run: |
+          set +e
           set -uo pipefail
           gh run download 51831925167 -n BetterGram-7.5.4-x64-debug -D BetterGram
           echo "gh-download-exit:$?"
           cd BetterGram || exit 1
-          echo "== root listing =="
-          ls -la
           echo "== symlinks (find -type l) =="
           find . -type l -ls
-          echo "== tdata =="
+          echo "symlink-find-exit:$?"
+          echo "== tdata (expect missing) =="
           ls -ld tdata 2>&1
           echo "== test -s checks =="
           for f in BetterGram.exe modules/x64/TelegramWidgetHelper.exe modules/x64/d3d/d3dcompiler_47.dll desktop-plugins/python/python.exe desktop-plugins/host.py desktop-plugins/examples/upper.plugin desktop-plugins/examples/draft.plugin; do
             if [ -s "$f" ]; then echo "OK   -s $f"; else echo "FAIL -s $f"; fi
           done
-          echo "== desktop-plugins tree (depth 3) =="
-          find desktop-plugins -maxdepth 3 | sort | head -120
+          echo "== SHA256SUMS format =="
+          file SHA256SUMS
+          head -c 300 SHA256SUMS | od -c | head -12
           echo "== sha256sum -c (non-OK lines only) =="
           sha256sum -c SHA256SUMS 2>&1 | grep -v ': OK$'
           echo "sha256sum-exit:${PIPESTATUS[0]}"
           echo "== counts =="
           echo "files-in-artifact: $(find . -type f | wc -l)"
           echo "lines-in-SHA256SUMS: $(wc -l < SHA256SUMS)"
-          echo "== head of SHA256SUMS =="
-          head -20 SHA256SUMS
+          echo "== exe lines of SHA256SUMS =="
+          grep -E 'exe$|exe\r$' SHA256SUMS
