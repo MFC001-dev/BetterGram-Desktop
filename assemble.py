@@ -20,6 +20,8 @@ UPDATES = [
      'caed4772051cbe9f8cb68ee57e741fb707a3ed4e'),
     ('plugin-timeout.patch.gz', '43734b8f3d4cf0477197e0a587ea73fd0a1c9d3c47641e6055a69c735a3d5134',
      '5fe142c4bd66bc043e8170392807052047b25b62'),
+    ('telegram-754-fixes.patch.gz', '15f3f4704ae211e99c59e2e765a98e6924a97adf9fde2d3caff5840380233071',
+     '1e08d6068937212e8ee32b4155333a320551de15'),
 ]
 BASE_BRANCH = 'telegram-7.5.4'
 PORT_BRANCH = 'desktop'
