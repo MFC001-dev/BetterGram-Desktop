@@ -15,6 +15,10 @@ TELEGRAM = PINS['telegramdesktop/tdesktop']
 AYU = PINS['AyuGram/AyuGramDesktop']
 PORT_TREE = '7eb26b931d9c0998ca5102905d8e7ea969f7cc18'
 PATCH_SHA = '44728e3a6ca130a5d54616867a64bf9f4d2ec37076471fba080aeb7d3f126951'
+UPDATES = [
+    ('desktop.patch.gz', 'a7a915a20325709ef0bd3a0c71eb546af7b4d8d463ab4fbe07c6d66229452f6e',
+     'caed4772051cbe9f8cb68ee57e741fb707a3ed4e'),
+]
 BASE_BRANCH = 'telegram-7.5.4'
 PORT_BRANCH = 'desktop'
 
@@ -53,11 +57,29 @@ def source_trees():
         actual = stage('write-tree')
         if actual != PORT_TREE:
             raise SystemExit(f'Unexpected integrated tree {actual}')
+        for filename, digest, expected in UPDATES:
+            patch = (ROOT / filename).read_bytes()
+            if hashlib.sha256(patch).hexdigest() != digest:
+                raise SystemExit(f'SHA-256 mismatch for {filename}')
+            stage('apply', '--cached', '--whitespace=nowarn', '-', data=gzip.decompress(patch))
+            actual = stage('write-tree')
+            if actual != expected:
+                raise SystemExit(f'Unexpected tree after {filename}: {actual}')
         for path in ('Telegram/build/version', 'Telegram/build/qt_version.py',
                      'Telegram/build/prepare', 'cmake'):
             if git('rev-parse', actual + ':' + path) != git('rev-parse', TELEGRAM + ':' + path):
                 raise SystemExit(f'Dependency or version drift in {path}')
         return base, with_local_workflows()
+
+
+def without_workflows(tree):
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / 'index'))
+        git('read-tree', tree, env=env)
+        paths = git('ls-files', '--', '.github/workflows/', env=env).splitlines()
+        if paths:
+            git('update-index', '--force-remove', '--', *paths, env=env)
+        return git('write-tree', env=env)
 
 
 def publish(base, port):
@@ -66,9 +88,26 @@ def publish(base, port):
         if git('ls-remote', '--heads', 'origin', ref):
             git('fetch', '--no-tags', '--depth=1', 'origin', ref)
             existing = git('rev-parse', 'FETCH_HEAD')
-            if git('rev-parse', existing + '^{tree}') != tree:
-                raise SystemExit(f'{name} already exists with different files. No overwrite.')
-            return existing
+            current = git('rev-parse', existing + '^{tree}')
+            if not all(c in '0123456789abcdef' for c in tree) or not tree.strip('0') or len(tree) != 40:
+                raise SystemExit('Invalid tree. No overwrite.')
+            original = without_workflows(current)
+            target = without_workflows(tree)
+            if original == target:
+                return existing
+            if (name != PORT_BRANCH or target != UPDATES[-1][2]
+                    or original not in [PORT_TREE, *(item[2] for item in UPDATES[:-1])]):
+                raise SystemExit(f'{name} has unrelated changes. No overwrite.')
+            # Only fast-forward a verified snapshot. Keep its own workflows
+            # byte-for-byte, even after the workflow on main has changed.
+            with tempfile.TemporaryDirectory() as tmp:
+                env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / 'index'))
+                git('read-tree', target, env=env)
+                workflows = git('rev-parse', existing + ':.github/workflows')
+                git('read-tree', '--prefix=.github/workflows/', workflows, env=env)
+                tree = git('write-tree', env=env)
+            parent = existing
+            message = 'Update AyuGram with local account slots and exteraGram text plugins'
         return git('commit-tree', tree, '-p', parent, '-m', message)
 
     baseline = ensure_branch(
@@ -88,6 +127,6 @@ if __name__ == '__main__':
     parser.add_argument('--publish', action='store_true', help='Create the two branches on origin')
     args = parser.parse_args()
     trees = source_trees()
-    print('Verified integrated source tree', PORT_TREE)
+    print('Verified integrated source tree', UPDATES[-1][2])
     if args.publish:
         publish(*trees)
