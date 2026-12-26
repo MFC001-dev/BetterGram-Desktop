@@ -318,6 +318,6 @@ jobs:
 
           [Сборка и проверки]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)
           EOF
-          gh release create "$tag" "$archive" --target "$REVISION" --prerelease --title "BetterGram 7.5.4 · Windows x64 · #$GITHUB_RUN_NUMBER" --notes-file notes.md
+          gh release create "$tag" "$archive" --target "$REVISION" --prerelease --draft --title "BetterGram 7.5.4 · Windows x64 · #$GITHUB_RUN_NUMBER" --notes-file notes.md
           gh release view "$tag" --json url,assets,isPrerelease --jq '.url, .assets[].name' >> "$GITHUB_STEP_SUMMARY"
           echo "SHA-256 $hash" >> "$GITHUB_STEP_SUMMARY"
