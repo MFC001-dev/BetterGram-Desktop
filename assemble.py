@@ -24,8 +24,8 @@ UPDATES = [
      '1e08d6068937212e8ee32b4155333a320551de15'),
     ('bettergram.patch.gz', '74071f34e7ac7bcee4dda6e9d1ab4a3d2557baeedba786f96256fdb2f625090d',
      '3869e11fcc1160bc9f5029a05959e25d11226481'),
-    ('features.patch.gz', '2a9ec41599324e494d77197a37671687a7ce7b81e48bd3c18c28899734e10225',
-     'bd11d5a5829ad0fe25a6591702475b162efc4bd1'),
+    ('features.patch.gz', 'fd4dc00dfa596f255bd13808be84281d01e7fc8468623a6ea596f579544a9efc',
+     'daaa7eb35025660e38a1aee5301a14d86434cabc'),
 ]
 BASE_BRANCH = 'telegram-7.5.4'
 PORT_BRANCH = 'desktop'
@@ -35,7 +35,8 @@ PORT_BRANCH = 'desktop'
 # rejected as unrelated. Add the previous final tree here whenever the
 # last patch pin changes after its tree was published.
 RETIRED_FINAL_TREES = ('28410badd14c1a0fc7370a345628d92380f3737d',
-                       '43b3ac0583ba659660994ed0d3ffb65d60d37f52')
+                       '43b3ac0583ba659660994ed0d3ffb65d60d37f52',
+                       'bd11d5a5829ad0fe25a6591702475b162efc4bd1')
 
 
 def git(*args, data=None, env=None):
