@@ -140,6 +140,19 @@ jobs:
           Expand-Archive -LiteralPath $archive -DestinationPath python
           .\python\python.exe -I -S test_host.py
           if ($LASTEXITCODE) { throw "Plugin tests failed" }
+      - name: Install ccache
+        shell: pwsh
+        run: |
+          choco install ccache -y --no-progress
+          if ($LASTEXITCODE) { throw 'ccache installation failed' }
+          ccache --version
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .ccache
+          key: bettergram-ccache-${{ github.run_id }}
+          restore-keys: |
+            bettergram-ccache-
       - name: Compile BetterGram with private Telegram API credentials
         id: compile
         shell: pwsh
@@ -149,13 +162,15 @@ jobs:
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: |
           $ErrorActionPreference = 'Stop'
+          $env:CCACHE_DIR = Join-Path $env:GITHUB_WORKSPACE '.ccache'
+          $env:CCACHE_MAXSIZE = '6G'
           if ($env:TELEGRAM_API_ID -cnotmatch '\A[1-9][0-9]{0,9}\z' -or [long]$env:TELEGRAM_API_ID -gt 2147483647 -or $env:TELEGRAM_API_ID -eq '17349') {
             throw 'Set TELEGRAM_API_ID to a valid personal application ID'
           }
           if ($env:TELEGRAM_API_HASH -cnotmatch '\A[0-9a-fA-F]{32}\z') {
             throw 'Set TELEGRAM_API_HASH to a 32-digit hexadecimal value'
           }
-          python Telegram/configure.py -G "Ninja Multi-Config" -D TDESKTOP_API_TEST:BOOL=OFF -D "TDESKTOP_API_ID:STRING=$env:TELEGRAM_API_ID" -D "TDESKTOP_API_HASH:STRING=$env:TELEGRAM_API_HASH" -D CMAKE_CONFIGURATION_TYPES=Debug -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON
+          python Telegram/configure.py -G "Ninja Multi-Config" -D TDESKTOP_API_TEST:BOOL=OFF -D "TDESKTOP_API_ID:STRING=$env:TELEGRAM_API_ID" -D "TDESKTOP_API_HASH:STRING=$env:TELEGRAM_API_HASH" -D CMAKE_CONFIGURATION_TYPES=Debug -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D CMAKE_C_COMPILER_LAUNCHER=ccache -D CMAKE_CXX_COMPILER_LAUNCHER=ccache
           if ($LASTEXITCODE) { throw 'BetterGram configuration failed' }
           $cache = Get-Content out/CMakeCache.txt
           if ($cache -cnotcontains 'TDESKTOP_API_TEST:BOOL=OFF' -or
@@ -166,8 +181,10 @@ jobs:
           $hash = $env:TELEGRAM_API_HASH
           Remove-Item Env:TELEGRAM_API_ID
           Remove-Item Env:TELEGRAM_API_HASH
-          cmake --build out --config Debug --target Telegram --parallel 2 -- -k 0
-          if ($LASTEXITCODE) { throw 'BetterGram compilation failed' }
+          cmake --build out --config Debug --target Telegram --parallel 4 -- -k 0
+          $buildExit = $LASTEXITCODE
+          ccache --show-stats
+          if ($buildExit) { throw 'BetterGram compilation failed' }
           $env:TELEGRAM_API_HASH = $hash
           @'
           from pathlib import Path
@@ -184,6 +201,12 @@ jobs:
             throw 'Unexpected BetterGram version resource'
           }
           'Personal Telegram API configured and hash verified in BetterGram.exe. Test API disabled. BetterGram Windows product metadata verified.' >> $env:GITHUB_STEP_SUMMARY
+      - name: Save ccache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .ccache
+          key: bettergram-ccache-${{ github.run_id }}
       - name: Package Windows x64 debug application
         shell: bash
         working-directory: TBuild
