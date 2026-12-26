@@ -1,6 +1,10 @@
 #include "ayu/plugins/text_plugins.h"
 
+#include "ayu/ayu_settings.h"
 #include "core/application.h"
+#include "data/data_document.h"
+#include "data/data_media_types.h"
+#include "history/history_item.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
 
@@ -12,7 +16,12 @@
 #include <QtCore/QPointer>
 #include <QtCore/QProcess>
 #include <QtCore/QTimer>
+#include <QtCore/QRegularExpression>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QFormLayout>
+#include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QLineEdit>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QFileDialog>
 #include <QtWidgets/QLabel>
@@ -23,6 +32,12 @@
 
 #include <map>
 
+#ifdef Q_OS_WIN
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <Windows.h>
+#endif // Q_OS_WIN
+
 namespace AyuPlugins {
 namespace {
 
@@ -31,6 +46,7 @@ struct State {
 	QPointer<QDialog> manager;
 	int revision = 0;
 	bool busy = false;
+	int receiveInFlight = 0;
 };
 
 using States = std::map<Main::Session*, std::shared_ptr<State>>;
@@ -44,6 +60,64 @@ QString Folder() {
 	return QCoreApplication::applicationDirPath() + u"/desktop-plugins/"_q;
 }
 
+#ifdef Q_OS_WIN
+// Resource limits for the plugin subprocess via a Windows Job Object.
+// This bounds accidents/runaway code (memory + CPU); it is not a security
+// sandbox — plugin code still runs with the user's privileges. Failing
+// to apply the limits aborts the run instead of executing unbounded.
+struct PluginJob {
+	HANDLE handle = nullptr;
+
+	~PluginJob() {
+		if (handle != nullptr) {
+			CloseHandle(handle);
+		}
+	}
+};
+
+[[nodiscard]] bool LimitToJob(
+		not_null<QProcess*> process,
+		const std::shared_ptr<PluginJob> &job) {
+	job->handle = CreateJobObjectW(nullptr, nullptr);
+	if (job->handle == nullptr) {
+		return false;
+	}
+	auto info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION{};
+	info.BasicLimitInformation.LimitFlags =
+		JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+		| JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
+		| JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+		| JOB_OBJECT_LIMIT_PROCESS_MEMORY
+		| JOB_OBJECT_LIMIT_JOB_MEMORY
+		| JOB_OBJECT_LIMIT_PROCESS_TIME;
+	info.BasicLimitInformation.ActiveProcessLimit = 1;
+	// 4 seconds of user CPU (100-ns units). The 5 s wall-clock timeout
+	// in Run() remains the outer bound.
+	info.BasicLimitInformation.PerProcessUserTimeLimit.QuadPart =
+		LONGLONG(4) * 10000000LL;
+	info.ProcessMemoryLimit = SIZE_T(512) * 1024 * 1024;
+	info.JobMemoryLimit = SIZE_T(512) * 1024 * 1024;
+	if (!SetInformationJobObject(
+		job->handle,
+		JobObjectExtendedLimitInformation,
+		&info,
+		sizeof(info))) {
+		return false;
+	}
+	const auto pid = static_cast<DWORD>(process->processId());
+	const auto own = OpenProcess(
+		PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_QUERY_INFORMATION,
+		FALSE,
+		pid);
+	if (own == nullptr) {
+		return false;
+	}
+	const auto assigned = AssignProcessToJobObject(job->handle, own);
+	CloseHandle(own);
+	return assigned != FALSE;
+}
+#endif // Q_OS_WIN
+
 // An executable path relative to the application avoids searching PATH or
 // running another interpreter from the user's downloads or current directory.
 void Run(
@@ -51,6 +125,9 @@ void Run(
 		const QJsonObject &request,
 		Fn<void(QJsonObject)> callback) {
 	const auto process = new QProcess(context);
+#ifdef Q_OS_WIN
+	const auto job = std::make_shared<PluginJob>();
+#endif // Q_OS_WIN
 	process->setWorkingDirectory(Folder());
 	process->setStandardErrorFile(QProcess::nullDevice());
 	const auto done = std::make_shared<Fn<void(QJsonObject)>>(std::move(callback));
@@ -83,6 +160,13 @@ void Run(
 	});
 	QTimer::singleShot(5000, process, abortRun);
 	QObject::connect(process, &QProcess::started, process, [=] {
+#ifdef Q_OS_WIN
+		if (!LimitToJob(process, job)) {
+			*aborted = true;
+			process->kill();
+			return;
+		}
+#endif // Q_OS_WIN
 		process->write(QJsonDocument(request).toJson(QJsonDocument::Compact));
 		process->closeWriteChannel();
 	});
@@ -127,7 +211,9 @@ void Manage(not_null<Main::Session*> session) {
 	const auto info = new QLabel(
 		u"Только для этого аккаунта до выхода или перезапуска. "
 		"Включённые плагины получают текст при отправке в основном чате. "
-		"Поддерживаются Python-хуки исходящего текста без Android и Java."_q,
+		"Поддерживаются Python-хуки исходящего текста без Android и Java. "
+		"Опционально (настройки) плагины также получают уведомления "
+		"о входящих сообщениях."_q,
 		dialog);
 	info->setWordWrap(true);
 	layout->addWidget(info);
@@ -145,8 +231,100 @@ void Manage(not_null<Main::Session*> session) {
 	refresh();
 	const auto add = new QPushButton(u"Загрузить .plugin…"_q, dialog);
 	const auto remove = new QPushButton(u"Отключить выбранный"_q, dialog);
+	const auto editSettings = new QPushButton(u"Настройки выбранного…"_q, dialog);
 	layout->addWidget(add);
 	layout->addWidget(remove);
+	layout->addWidget(editSettings);
+	QObject::connect(editSettings, &QPushButton::clicked, dialog, [=] {
+		const auto index = list->currentRow();
+		if (index < 0 || index >= state->plugins.size()) {
+			return;
+		}
+		auto spec = state->plugins.at(index).toObject();
+		const auto schema = spec.value(u"settings_schema"_q).toObject();
+		if (schema.isEmpty()) {
+			QMessageBox::information(dialog, u"BetterGram"_q,
+				u"Плагин не объявляет настроек (settings_schema)."_q);
+			return;
+		}
+		const auto values = spec.value(u"settings"_q).toObject();
+		const auto settingsDialog = new QDialog(dialog);
+		settingsDialog->setAttribute(Qt::WA_DeleteOnClose);
+		settingsDialog->setWindowTitle(u"Настройки плагина"_q);
+		const auto form = new QFormLayout(settingsDialog);
+		auto checkboxes = std::map<QString, QCheckBox*>();
+		auto editors = std::map<QString, QLineEdit*>();
+		auto kinds = std::map<QString, QString>();
+		for (auto it = schema.constBegin(); it != schema.constEnd(); ++it) {
+			const auto key = it.key();
+			const auto entry = it.value().toObject();
+			const auto kind = entry.value(u"type"_q).toString();
+			const auto title = entry.value(u"title"_q).toString().isEmpty()
+				? key
+				: entry.value(u"title"_q).toString();
+			kinds[key] = kind;
+			if (kind == u"bool"_q) {
+				const auto box = new QCheckBox(title, settingsDialog);
+				box->setChecked(values.value(key).toBool(
+					entry.value(u"default"_q).toBool()));
+				checkboxes[key] = box;
+				form->addRow(box);
+			} else {
+				const auto editor = new QLineEdit(settingsDialog);
+				const auto current = values.value(key);
+				editor->setText(kind == u"str"_q
+					? current.toString(entry.value(u"default"_q).toString())
+					: QString::number(current.toDouble(
+						entry.value(u"default"_q).toDouble())));
+				editors[key] = editor;
+				form->addRow(title, editor);
+			}
+		}
+		const auto row = new QHBoxLayout();
+		form->addRow(row);
+		const auto save = new QPushButton(u"Сохранить"_q, settingsDialog);
+		const auto cancel = new QPushButton(u"Отмена"_q, settingsDialog);
+		row->addWidget(save);
+		row->addWidget(cancel);
+		QObject::connect(cancel, &QPushButton::clicked, settingsDialog,
+			[settingsDialog] { settingsDialog->close(); });
+		QObject::connect(save, &QPushButton::clicked, settingsDialog, [=] {
+			auto updated = values;
+			for (const auto &[key, box] : checkboxes) {
+				updated.insert(key, box->isChecked());
+			}
+			for (const auto &[key, editor] : editors) {
+				const auto text = editor->text().trimmed();
+				auto ok = true;
+				if (kinds[key] == u"int"_q) {
+					ok = false;
+					const auto number = text.toLongLong(&ok);
+					if (ok) {
+						updated.insert(key, number);
+					}
+				} else if (kinds[key] == u"float"_q) {
+					ok = false;
+					const auto number = text.toDouble(&ok);
+					if (ok) {
+						updated.insert(key, number);
+					}
+				} else {
+					updated.insert(key, text);
+				}
+				if (!ok) {
+					QMessageBox::warning(settingsDialog, u"BetterGram"_q,
+						u"Некорректное числовое значение для «"_q + key + u"»."_q);
+					return;
+				}
+			}
+			spec.insert(u"settings"_q, updated);
+			state->plugins.replace(index, spec);
+			++state->revision;
+			refresh();
+			settingsDialog->close();
+		});
+		settingsDialog->open();
+	});
 	QObject::connect(remove, &QPushButton::clicked, dialog, [=] {
 		if (const auto index = list->currentRow(); index >= 0) {
 			state->plugins.removeAt(index);
@@ -176,10 +354,64 @@ void Manage(not_null<Main::Session*> session) {
 			return;
 		}
 		const auto hash = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+		// Best-effort preview parsed from the source before any run.
+		// The host re-validates everything during the check operation;
+		// this exists so the user sees what they are about to approve.
+		const auto metaValue = [&](const QString &name) {
+			const auto pattern = QRegularExpression(
+				u"__"_q + name + u"__\\s*=\\s*['\"]([^'\"]*)['\"]"_q);
+			const auto match = pattern.match(source);
+			return match.hasMatch() ? match.captured(1) : QString();
+		};
+		const auto pluginIdPreview = metaValue(u"id"_q);
+		auto permissionsPreview = QStringList();
+		{
+			const auto match = QRegularExpression(
+				u"__permissions__\\s*=\\s*\\[([^\\]]*)\\]"_q).match(source);
+			if (match.hasMatch()) {
+				const auto items = QRegularExpression(
+					u"'([^']+)'|\"([^\"]+)\""_q).globalMatch(match.captured(1));
+				while (items.hasNext()) {
+					const auto item = items.next();
+					const auto value = item.captured(1).isEmpty()
+						? item.captured(2)
+						: item.captured(1);
+					if (!value.isEmpty()) {
+						permissionsPreview << value;
+					}
+				}
+			}
+		}
+		auto sourcePreview = source.split(u"\n"_q).mid(0, 15).join(u"\n"_q);
+		if (sourcePreview.size() > 1200) {
+			sourcePreview = sourcePreview.left(1200) + u"..."_q;
+		}
+		auto replacesExisting = false;
+		if (!pluginIdPreview.isEmpty()) {
+			for (const auto &item : state->plugins) {
+				if (item.toObject().value(u"id"_q).toString() == pluginIdPreview) {
+					replacesExisting = true;
+					break;
+				}
+			}
+		}
 		const auto choice = QMessageBox::warning(dialog, u"Запустить Python-код?"_q,
 			u"Плагин получит права вашей учётной записи Windows, доступ к "
-			"файлам, сети и исходящему тексту. Изоляции нет. Запускайте "
-			"только проверенный код.\n\nSHA-256\n"_q + QString::fromLatin1(hash.toHex()),
+			"файлам, сети и исходящему тексту. Процесс ограничен "
+			"Windows Job Object (512 МиБ RAM, 4 с CPU, тайм-аут 5 с), "
+			"но полной изоляции нет. Запускайте только проверенный код.\n"_q
+			+ (pluginIdPreview.isEmpty()
+				? QString()
+				: u"\nID: "_q + pluginIdPreview + u"\n"_q)
+			+ (replacesExisting
+				? u"Плагин с таким ID уже включён и будет заменён.\n"_q
+				: QString())
+			+ u"Заявленные разрешения: "_q
+			+ (permissionsPreview.isEmpty()
+				? u"(не указаны)"_q
+				: permissionsPreview.join(u", "_q))
+			+ u"\n\nSHA-256\n"_q + QString::fromLatin1(hash.toHex())
+			+ u"\n\nПервые строки плагина:\n"_q + sourcePreview,
 			QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
 		if (!guard || choice != QMessageBox::Yes || Core::App().passcodeLocked()) {
 			return;
@@ -197,15 +429,18 @@ void Manage(not_null<Main::Session*> session) {
 					+ obj.value(u"error"_q).toString());
 				return;
 			}
-			for (const auto &item : state->plugins) {
-				if (item.toObject().value(u"id"_q).toString() == id) {
-					QMessageBox::warning(dialog, u"BetterGram"_q,
-						u"Плагин с таким ID уже включён."_q);
-					return;
+			obj.insert(u"source"_q, source);
+			auto replaced = false;
+			for (auto i = 0; i != state->plugins.size(); ++i) {
+				if (state->plugins.at(i).toObject().value(u"id"_q).toString() == id) {
+					state->plugins.replace(i, obj);
+					replaced = true;
+					break;
 				}
 			}
-			obj.insert(u"source"_q, source);
-			state->plugins.append(obj);
+			if (!replaced) {
+				state->plugins.append(obj);
+			}
 			++state->revision;
 			refresh();
 		});
@@ -213,11 +448,69 @@ void Manage(not_null<Main::Session*> session) {
 	dialog->open();
 }
 
-void Filter(
+void NotifyIncoming(
 		not_null<Main::Session*> session,
-		not_null<QObject*> context,
-		const QString &text,
-		Fn<void(QString, QString)> done) {
+		not_null<HistoryItem*> item) {
+	if (!AyuSettings::getInstance().pluginReceiveHooks()) {
+		return;
+	}
+	const auto it = Sessions().find(session.get());
+	if (it == Sessions().end()) {
+		return;
+	}
+	const auto state = it->second;
+	if (state->receiveInFlight >= 4) {
+		return;
+	}
+	const auto revision = state->revision;
+	++state->receiveInFlight;
+	auto attachments = QJsonArray();
+	if (const auto media = item->media()) {
+		if (const auto document = media->document()) {
+			attachments.append(QJsonObject{
+				{ u"type"_q, u"document"_q },
+				{ u"mime"_q, document->mimeString() },
+				{ u"name"_q, document->filename() },
+				{ u"size"_q, document->size },
+			});
+		} else if (media->photo()) {
+			attachments.append(QJsonObject{
+				{ u"type"_q, u"photo"_q },
+			});
+		}
+	}
+	// Fire-and-forget: the hook runs in its own short-lived process and
+	// only its settings round-trip is applied back. At most four runs
+	// are in flight; extra messages are skipped rather than queued.
+	Run(QCoreApplication::instance(), {
+		{ u"op"_q, u"receive"_q },
+		{ u"account"_q, session->account().storageIndex() },
+		{ u"text"_q, item->originalText().text },
+		{ u"chatId"_q, qint64(item->history()->peer->id.value) },
+		{ u"senderId"_q, qint64(item->from()->id.value) },
+		{ u"messageId"_q, qint64(item->id.bare) },
+		{ u"attachments"_q, attachments },
+		{ u"plugins"_q, state->plugins },
+	}, [=](QJsonObject result) {
+		--state->receiveInFlight;
+		const auto settings = result.value(u"settings"_q).toArray();
+		if (result.value(u"status"_q).toString() == u"ok"_q
+			&& revision == state->revision
+			&& settings.size() == state->plugins.size()) {
+			for (auto i = 0; i != settings.size(); ++i) {
+				auto spec = state->plugins.at(i).toObject();
+				spec.insert(u"settings"_q, settings.at(i).toObject());
+				state->plugins.replace(i, spec);
+			}
+		}
+	});
+}
+
+void Filter(
+	not_null<Main::Session*> session,
+	not_null<QObject*> context,
+	const QString &text,
+	Fn<void(QString, QString)> done) {
 	const auto state = Sessions().at(session.get());
 	if (state->busy) {
 		done({}, u"Дождитесь обработки предыдущего сообщения."_q);

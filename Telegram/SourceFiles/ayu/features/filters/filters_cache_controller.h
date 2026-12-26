@@ -56,4 +56,10 @@ void putFiltered(
 
 void invalidate(not_null<HistoryItem*> item);
 
+// Persisted evaluation cache (SQLite). Fully best-effort: entries are a
+// cache only, so any failure degrades to plain recomputation.
+void flushFilterCachePersist();
+void flushFilterCachePersistLocked();
+void loadPersistedFilterCache();
+
 } // namespace FiltersCacheController

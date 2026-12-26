@@ -16,7 +16,7 @@ using namespace sqlite_orm;
 
 namespace {
 
-constexpr auto kLatestVersion = 1;
+constexpr auto kLatestVersion = 2;
 
 std::mutex databaseMutex;
 
@@ -38,6 +38,14 @@ auto storage = make_storage(
 		column<EditedMessage>(&EditedMessage::userId),
 		column<EditedMessage>(&EditedMessage::dialogId),
 		column<EditedMessage>(&EditedMessage::messageId)),
+	make_index(
+		"idx_filter_cache_key",
+		column<FilterCacheEntry>(&FilterCacheEntry::dialogFirst),
+		column<FilterCacheEntry>(&FilterCacheEntry::dialogSecond),
+		column<FilterCacheEntry>(&FilterCacheEntry::messageId)),
+	make_index(
+		"idx_filter_cache_filtered",
+		column<FilterCacheEntry>(&FilterCacheEntry::filtered)),
 	make_table<DeletedMessage>(
 		"DeletedMessage",
 		make_column("fakeId", &DeletedMessage::fakeId, primary_key().autoincrement()),
@@ -152,6 +160,19 @@ auto storage = make_storage(
 		make_column("dialogId", &SpyMessageContentsRead::dialogId),
 		make_column("messageId", &SpyMessageContentsRead::messageId),
 		make_column("entityCreateDate", &SpyMessageContentsRead::entityCreateDate)
+	),
+	make_table<FilterCacheEntry>(
+		"FilterCacheEntry",
+		make_column("fakeId", &FilterCacheEntry::fakeId, primary_key().autoincrement()),
+		make_column("dialogFirst", &FilterCacheEntry::dialogFirst),
+		make_column("dialogSecond", &FilterCacheEntry::dialogSecond),
+		make_column("messageId", &FilterCacheEntry::messageId),
+		make_column("filtered", &FilterCacheEntry::filtered)
+	),
+	make_table<FilterCacheState>(
+		"FilterCacheState",
+		make_column("id", &FilterCacheState::id, primary_key()),
+		make_column("fingerprint", &FilterCacheState::fingerprint)
 	)
 );
 
@@ -160,9 +181,15 @@ void MigrateToV1(decltype(storage) &storage) {
 	storage.drop_table_if_exists("RegexFilter");
 }
 
+void MigrateToV2(decltype(storage) &storage) {
+	// FilterCacheEntry / FilterCacheState tables are created by
+	// sync_schema(); there is nothing to migrate in place.
+}
+
 void RunMigrations(decltype(storage) &storage) {
 	const auto migrations = std::map<int, Fn<void(decltype(storage) &)>>{
 		{ 1, MigrateToV1 },
+		{ 2, MigrateToV2 },
 	};
 
 	auto currentVersion = 0;
@@ -720,6 +747,182 @@ bool hasPerDialogFilters() {
 	} catch (const std::exception &ex) {
 		LOG(("Failed to check if there's any filters: %1").arg(ex.what()));
 		return false;
+	}
+}
+
+void replaceFilterCacheEntries(const std::vector<FilterCacheEntry> &entries) {
+	std::lock_guard lock(databaseMutex);
+	try {
+		storage.begin_transaction();
+		for (const auto &entry : entries) {
+			// Upsert by natural key: drop any previous evaluation of
+			// this message, then insert the fresh one.
+			storage.remove_all<FilterCacheEntry>(where(
+				column<FilterCacheEntry>(&FilterCacheEntry::dialogFirst) == entry.dialogFirst
+				and column<FilterCacheEntry>(&FilterCacheEntry::dialogSecond) == entry.dialogSecond
+				and column<FilterCacheEntry>(&FilterCacheEntry::messageId) == entry.messageId
+			));
+			auto fresh = entry;
+			fresh.fakeId = 0;
+			storage.insert(fresh);
+		}
+		storage.commit();
+	} catch (const std::exception &ex) {
+		try {
+			storage.rollback();
+		} catch (...) {
+		}
+		LOG(("Failed to save filter cache entries: %1").arg(ex.what()));
+	}
+}
+
+void removeFilterCacheEntries(const std::vector<FilterCacheEntry> &entries) {
+	std::lock_guard lock(databaseMutex);
+	try {
+		storage.begin_transaction();
+		for (const auto &entry : entries) {
+			storage.remove_all<FilterCacheEntry>(where(
+				column<FilterCacheEntry>(&FilterCacheEntry::dialogFirst) == entry.dialogFirst
+				and column<FilterCacheEntry>(&FilterCacheEntry::dialogSecond) == entry.dialogSecond
+				and column<FilterCacheEntry>(&FilterCacheEntry::messageId) == entry.messageId
+			));
+		}
+		storage.commit();
+	} catch (const std::exception &ex) {
+		try {
+			storage.rollback();
+		} catch (...) {
+		}
+		LOG(("Failed to remove filter cache entries: %1").arg(ex.what()));
+	}
+}
+
+void clearFilterCache() {
+	std::lock_guard lock(databaseMutex);
+	try {
+		storage.remove_all<FilterCacheEntry>();
+	} catch (const std::exception &ex) {
+		LOG(("Failed to clear filter cache: %1").arg(ex.what()));
+	}
+}
+
+std::vector<FilterCacheEntry> getPositiveFilterCacheEntries() {
+	std::lock_guard lock(databaseMutex);
+	try {
+		return storage.get_all<FilterCacheEntry>(where(
+			column<FilterCacheEntry>(&FilterCacheEntry::filtered) == true));
+	} catch (const std::exception &ex) {
+		LOG(("Failed to load positive filter cache entries: %1").arg(ex.what()));
+		return {};
+	}
+}
+
+std::vector<FilterCacheEntry> getRecentNegativeFilterCacheEntries(int maxEntries) {
+	std::lock_guard lock(databaseMutex);
+	try {
+		return storage.get_all<FilterCacheEntry>(
+			where(column<FilterCacheEntry>(&FilterCacheEntry::filtered) == false),
+			limit(std::max(maxEntries, 0)));
+	} catch (const std::exception &ex) {
+		LOG(("Failed to load negative filter cache entries: %1").arg(ex.what()));
+		return {};
+	}
+}
+
+int getFilterCacheEntriesCount() {
+	std::lock_guard lock(databaseMutex);
+	try {
+		return int(storage.count<FilterCacheEntry>());
+	} catch (const std::exception &ex) {
+		LOG(("Failed to count filter cache entries: %1").arg(ex.what()));
+		return 0;
+	}
+}
+
+std::string getFilterCacheFingerprint() {
+	std::lock_guard lock(databaseMutex);
+	try {
+		if (const auto row = storage.get_pointer<FilterCacheState>(1)) {
+			return row->fingerprint;
+		}
+	} catch (const std::exception &ex) {
+		LOG(("Failed to read filter cache fingerprint: %1").arg(ex.what()));
+	}
+	return {};
+}
+
+void setFilterCacheFingerprint(const std::string &fingerprint) {
+	std::lock_guard lock(databaseMutex);
+	try {
+		storage.replace(FilterCacheState{ 1, fingerprint });
+	} catch (const std::exception &ex) {
+		LOG(("Failed to store filter cache fingerprint: %1").arg(ex.what()));
+	}
+}
+
+int getDeletedMessagesCount() {
+	std::lock_guard lock(databaseMutex);
+	try {
+		return int(storage.count<DeletedMessage>());
+	} catch (const std::exception &ex) {
+		LOG(("Failed to count deleted messages: %1").arg(ex.what()));
+		return 0;
+	}
+}
+
+int getEditedMessagesCount() {
+	std::lock_guard lock(databaseMutex);
+	try {
+		return int(storage.count<EditedMessage>());
+	} catch (const std::exception &ex) {
+		LOG(("Failed to count edited messages: %1").arg(ex.what()));
+		return 0;
+	}
+}
+
+int getSpyMessagesCount() {
+	std::lock_guard lock(databaseMutex);
+	try {
+		return int(storage.count<SpyMessageRead>())
+			+ int(storage.count<SpyMessageContentsRead>());
+	} catch (const std::exception &ex) {
+		LOG(("Failed to count spy messages: %1").arg(ex.what()));
+		return 0;
+	}
+}
+
+void purgeDeletedMessages(int maxAgeDays, int maxCount) {
+	if (maxAgeDays <= 0 && maxCount <= 0) {
+		return;
+	}
+	std::lock_guard lock(databaseMutex);
+	try {
+		storage.begin_transaction();
+		if (maxAgeDays > 0) {
+			const auto cutoff = int(base::unixtime::now()) - maxAgeDays * 24 * 3600;
+			storage.remove_all<DeletedMessage>(where(
+				column<DeletedMessage>(&DeletedMessage::entityCreateDate) < cutoff));
+		}
+		if (maxCount > 0) {
+			const auto excess = int(storage.count<DeletedMessage>()) - maxCount;
+			if (excess > 0) {
+				const auto oldest = storage.select(
+					columns(column<DeletedMessage>(&DeletedMessage::fakeId)),
+					order_by(column<DeletedMessage>(&DeletedMessage::fakeId)),
+					limit(excess));
+				for (const auto &row : oldest) {
+					storage.remove_all<DeletedMessage>(where(
+						column<DeletedMessage>(&DeletedMessage::fakeId) == std::get<0>(row)));
+				}
+			}
+		}
+		storage.commit();
+	} catch (const std::exception &ex) {
+		try {
+			storage.rollback();
+		} catch (...) {
+		}
+		LOG(("Failed to purge deleted messages: %1").arg(ex.what()));
 	}
 }
 

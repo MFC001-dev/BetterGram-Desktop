@@ -59,6 +59,27 @@ class DeletedMessage : public AyuMessageBase {
 class EditedMessage : public AyuMessageBase {
 };
 
+// Persisted filter-evaluation result for one message. The natural key is
+// (dialogFirst, dialogSecond, messageId): dialogFirst is
+// Main::Session::uniqueId() (userId bare | test-DC bit) and dialogSecond is
+// the packed PeerId value, matching FiltersCacheController::DialogKey.
+class FilterCacheEntry {
+public:
+	ID fakeId = 0;
+	ID dialogFirst = 0;
+	ID dialogSecond = 0;
+	int messageId = 0;
+	bool filtered = false;
+
+};
+
+class FilterCacheState {
+public:
+	int id = 0;
+	std::string fingerprint;
+
+};
+
 class DeletedDialog {
 public:
 	ID fakeId = 0;

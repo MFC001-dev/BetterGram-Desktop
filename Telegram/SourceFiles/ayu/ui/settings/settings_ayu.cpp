@@ -12,6 +12,17 @@
 #include "ayu/ui/settings/settings_main.h"
 #include "ayu/ui/ayu_userpic.h"
 #include "ayu/ayu_settings.h"
+#include "ayu/data/ayu_database.h"
+#include "ayu/features/filters/filters_cache_controller.h"
+
+#include <QtCore/QFileInfo>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QDialog>
+#include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QSpinBox>
+#include <QtWidgets/QVBoxLayout>
 #include "boxes/peer_list_box.h"
 #include "core/application.h"
 #include "data/data_user.h"
@@ -661,6 +672,95 @@ void BuildGhostEssentials(SectionBuilder &builder) {
 	});
 }
 
+void ShowDeletedAutoPurgeSettings() {
+	auto &settings = AyuSettings::getInstance();
+	const auto dialog = new QDialog(QApplication::activeWindow());
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->setWindowTitle(tr::ayu_DeletedAutoPurgeSettings(tr::now));
+	const auto layout = new QVBoxLayout(dialog);
+
+	const auto days = new QSpinBox(dialog);
+	days->setRange(0, 3650);
+	days->setValue(settings.deletedAutoPurgeDays());
+	const auto count = new QSpinBox(dialog);
+	count->setRange(0, 1000000000);
+	count->setValue(settings.deletedAutoPurgeCount());
+
+	const auto addRow = [&](const QString &text, QSpinBox *spin) {
+		layout->addWidget(new QLabel(text, dialog));
+		layout->addWidget(spin);
+	};
+	addRow(tr::ayu_AutoPurgeMaxAgeDays(tr::now), days);
+	addRow(tr::ayu_AutoPurgeMaxCount(tr::now), count);
+
+	const auto buttons = new QHBoxLayout();
+	layout->addLayout(buttons);
+	const auto save = new QPushButton(u"Save"_q, dialog);
+	buttons->addWidget(save);
+	const auto cancel = new QPushButton(tr::lng_cancel(tr::now), dialog);
+	buttons->addWidget(cancel);
+	QObject::connect(save, &QPushButton::clicked, dialog, [=, &settings] {
+		settings.setDeletedAutoPurgeDays(days->value());
+		settings.setDeletedAutoPurgeCount(count->value());
+		dialog->close();
+	});
+	QObject::connect(cancel, &QPushButton::clicked, dialog, [dialog] {
+		dialog->close();
+	});
+	dialog->open();
+}
+
+void ShowPrivacyReport() {
+	const auto dialog = new QDialog(QApplication::activeWindow());
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->setWindowTitle(tr::ayu_PrivacyReport(tr::now));
+	dialog->resize(480, 320);
+	const auto layout = new QVBoxLayout(dialog);
+	const auto label = new QLabel(dialog);
+	label->setWordWrap(true);
+	layout->addWidget(label);
+
+	const auto refresh = [=] {
+		const auto dbBytes = QFileInfo(u"./tdata/ayudata.db"_q).size()
+			+ QFileInfo(u"./tdata/ayudata.db-wal"_q).size()
+			+ QFileInfo(u"./tdata/ayudata.db-shm"_q).size();
+		label->setText(
+			u"Local database (deleted/edited/spy messages and caches):\n"_q
+			+ u"  file size: "_q + QString::number(dbBytes / 1024) + u" KiB\n"_q
+			+ u"  deleted messages: "_q + QString::number(AyuDatabase::getDeletedMessagesCount()) + u"\n"_q
+			+ u"  edited revisions: "_q + QString::number(AyuDatabase::getEditedMessagesCount()) + u"\n"_q
+			+ u"  spy-read entries: "_q + QString::number(AyuDatabase::getSpyMessagesCount()) + u"\n"_q
+			+ u"  persisted filter evaluations: "_q + QString::number(AyuDatabase::getFilterCacheEntriesCount()) + u"\n\n"_q
+			+ u"Messages are stored unencrypted in ./tdata/ayudata.db and are "
+			  u"only protected by your OS account and the app passcode "
+			  u"(if set). Purge or clear below to reduce exposure."_q);
+	};
+	refresh();
+
+	const auto buttons = new QHBoxLayout();
+	layout->addLayout(buttons);
+	const auto purge = new QPushButton(u"Purge deleted older than 30 days"_q, dialog);
+	buttons->addWidget(purge);
+	QObject::connect(purge, &QPushButton::clicked, dialog, [=] {
+		AyuDatabase::purgeDeletedMessages(30, 0);
+		refresh();
+	});
+	const auto clearCache = new QPushButton(u"Clear filter cache"_q, dialog);
+	buttons->addWidget(clearCache);
+	QObject::connect(clearCache, &QPushButton::clicked, dialog, [=] {
+		FiltersCacheController::flushFilterCachePersist();
+		AyuDatabase::clearFilterCache();
+		FiltersCacheController::rebuildCache();
+		refresh();
+	});
+	const auto close = new QPushButton(tr::lng_cancel(tr::now), dialog);
+	buttons->addWidget(close);
+	QObject::connect(close, &QPushButton::clicked, dialog, [dialog] {
+		dialog->close();
+	});
+	dialog->open();
+}
+
 void BuildSpyEssentials(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 	builder.addSubsectionTitle(tr::ayu_SpyEssentialsHeader());
 
@@ -676,6 +776,12 @@ void BuildSpyEssentials(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		.getter = &AyuSettings::saveMessagesHistory,
 		.setter = &AyuSettings::setSaveMessagesHistory,
 	});
+	ayu.addSettingToggle({
+		.id = u"ayu/persistFilterCache"_q,
+		.title = tr::ayu_PersistFilterCache(),
+		.getter = &AyuSettings::persistFilterCache,
+		.setter = &AyuSettings::setPersistFilterCache,
+	});
 
 	ayu.addSectionDivider();
 
@@ -684,6 +790,17 @@ void BuildSpyEssentials(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		.title = tr::ayu_MessageSavingSaveForBots(),
 		.getter = &AyuSettings::saveForBots,
 		.setter = &AyuSettings::setSaveForBots,
+	});
+
+	builder.addButton({
+		.id = u"ayu/deletedAutoPurge"_q,
+		.title = tr::ayu_DeletedAutoPurgeSettings(),
+		.onClick = [] { ShowDeletedAutoPurgeSettings(); },
+	});
+	builder.addButton({
+		.id = u"ayu/privacyReport"_q,
+		.title = tr::ayu_PrivacyReport(),
+		.onClick = [] { ShowPrivacyReport(); },
 	});
 }
 

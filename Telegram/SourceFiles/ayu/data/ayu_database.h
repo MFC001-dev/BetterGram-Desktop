@@ -70,6 +70,23 @@ void deleteAllExclusions();
 [[nodiscard]] bool hasFilters();
 [[nodiscard]] bool hasPerDialogFilters();
 
+// Persisted filter-evaluation cache. Entries are pure cache: losing them
+// only costs a recomputation, never correctness.
+void replaceFilterCacheEntries(const std::vector<FilterCacheEntry> &entries);
+void removeFilterCacheEntries(const std::vector<FilterCacheEntry> &entries);
+void clearFilterCache();
+[[nodiscard]] std::vector<FilterCacheEntry> getPositiveFilterCacheEntries();
+[[nodiscard]] std::vector<FilterCacheEntry> getRecentNegativeFilterCacheEntries(int maxEntries);
+[[nodiscard]] int getFilterCacheEntriesCount();
+[[nodiscard]] std::string getFilterCacheFingerprint();
+void setFilterCacheFingerprint(const std::string &fingerprint);
+
+// Deleted/edited/spy tallies and retention purge (privacy report / autopurge).
+[[nodiscard]] int getDeletedMessagesCount();
+[[nodiscard]] int getEditedMessagesCount();
+[[nodiscard]] int getSpyMessagesCount();
+void purgeDeletedMessages(int maxAgeDays, int maxCount);
+
 void moveCurrentDatabase();
 
 } // namespace AyuDatabase

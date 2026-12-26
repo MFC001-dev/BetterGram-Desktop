@@ -6,6 +6,7 @@
 // Copyright @Radolyn, 2026
 #include "ayu/ayu_worker.h"
 
+#include "ayu/data/ayu_database.h"
 #include "ayu/data/entities.h"
 #include "ayu/ayu_settings.h"
 #include "base/timer.h"
@@ -47,6 +48,18 @@ void RunOnce() {
 		|| !Core::App().domain().started()
 		|| Core::Quitting()) {
 		return;
+	}
+
+	// Hourly retention purge of the deleted-message archive.
+	static auto ticks = 0;
+	if (++ticks >= 1200) {
+		ticks = 0;
+		const auto &settings = AyuSettings::getInstance();
+		const auto days = settings.deletedAutoPurgeDays();
+		const auto count = settings.deletedAutoPurgeCount();
+		if (days > 0 || count > 0) {
+			AyuDatabase::purgeDeletedMessages(days, count);
+		}
 	}
 
 	if (state.empty()) {

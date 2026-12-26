@@ -18,7 +18,10 @@
 #include "window/window_session_controller.h"
 
 #include "styles/style_layers.h"
+#include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
+
+#include <vector>
 
 namespace Window {
 
@@ -136,6 +139,69 @@ void ShowLogoutOptions(
 					nullptr,
 					Settings::OpenAskQuestionConfirm);
 			});
+
+		Ui::AddSubsectionTitle(content, tr::ayu_AccountsHeader());
+		for (auto &[index, account] : session->domain().accounts()) {
+			if (!account) {
+				continue;
+			}
+			const auto weakAccount = base::make_weak(account.get());
+			const auto otherSession = account->maybeSession();
+			const auto isCurrent = (account.get() == &session->account());
+			auto title = QString();
+			auto description = QString();
+			if (otherSession && otherSession->user()) {
+				title = otherSession->user()->name();
+				description = otherSession->user()->phone();
+			} else {
+				title = u"Account "_q + QString::number(account->storageIndex() + 1);
+			}
+			if (isCurrent) {
+				description += (description.isEmpty() ? QString() : u" · "_q)
+					+ tr::ayu_CurrentAccount(tr::now);
+			}
+			addRow(
+				rpl::single(title),
+				rpl::single(description),
+				st::menuIconShowAll,
+				[=] {
+					if (const auto actual = weakAccount.get()) {
+						Core::App().showAccount(actual);
+					}
+				});
+		}
+		addRow(
+			tr::ayu_LogoutOtherAccounts(),
+			tr::ayu_LogoutOtherAccountsAbout(),
+			st::menuIconClearAttention,
+			[=] {
+				window->show(Ui::MakeConfirmBox({
+					.text = tr::ayu_LogoutOtherAccounts(tr::now),
+					.confirmed = [=](Fn<void()> &&close) {
+						// Collect first: logging out mutates the
+						// accounts list we would be iterating.
+						auto targets = std::vector<Main::Account*>();
+						const auto current = &session->account();
+						for (auto &[index, account]
+							: session->domain().accounts()) {
+							if (account && account.get() != current) {
+								targets.push_back(account.get());
+							}
+						}
+						for (const auto target : targets) {
+							Core::App().logoutWithChecks(target);
+						}
+						close();
+					},
+					.confirmText = tr::lng_settings_logout(),
+					.confirmStyle = &st::attentionBoxButton,
+				}));
+			});
+		addRow(
+			tr::ayu_LogoutAllAccounts(),
+			tr::ayu_LogoutAllAccountsAbout(),
+			st::menuIconClearAttention,
+			[=] { ShowConfirmation(window, nullptr, box.get()); });
 
 		box->addButton(
 			tr::lng_settings_logout(),

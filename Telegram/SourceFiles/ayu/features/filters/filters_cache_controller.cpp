@@ -6,6 +6,7 @@
 // Copyright @Radolyn, 2026
 #include "ayu/features/filters/filters_cache_controller.h"
 
+#include "ayu/ayu_settings.h"
 #include "ayu/data/ayu_database.h"
 #include "ayu/features/filters/filters_controller.h"
 #include "data/data_groups.h"
@@ -61,6 +62,24 @@ std::array<NonMatch, 8192> nonMatches = {};
 std::map<DialogKey, std::unordered_set<int64>> filteredMessages;
 std::set<DialogKey> dialogsWithHiddenBlockedMessages;
 
+// Evaluations not yet written to SQLite. Guarded by
+// filteredMessagesMutex. Erases are always flushed immediately (see
+// invalidateSingle), so an erase is the last entry of its batch and a
+// stale upsert can never resurrect an invalidated message.
+struct PendingPersist {
+	DialogKey dialog = {};
+	int64 message = 0;
+	bool filtered = false;
+	bool erase = false;
+};
+
+std::vector<PendingPersist> pendingPersist;
+constexpr auto kPersistBatchSize = std::size_t(512);
+
+// Fingerprint of the compiled pattern set, recomputed in buildCache().
+// Persisted entries are trusted only while this matches the stored value.
+std::string currentFilterFingerprint;
+
 NonMatch &Slot(DialogKey dialog, int64 message) {
 	const auto hash = dialog.first * 31 + dialog.second * 131 + uint64(message);
 	return nonMatches[hash % nonMatches.size()];
@@ -110,6 +129,42 @@ std::shared_ptr<const Cache> buildCache() {
 		}
 	}
 
+	{
+		// FNV-1a over the enabled pattern set. Deterministic across
+		// runs, so a restart with unchanged filters validates the
+		// persisted evaluation cache instead of recomputing everything.
+		auto hash = uint64(1469598103934665603ull);
+		const auto mix = [&](uint64 value) {
+			for (auto i = 0; i != 8; ++i) {
+				hash ^= (value & 0xff);
+				hash *= 1099511628211ull;
+				value >>= 8;
+			}
+		};
+		for (const auto &filter : filters) {
+			if (!filter.enabled || filter.text.empty()) {
+				continue;
+			}
+			for (const auto byte : filter.id) {
+				mix(uint64(static_cast<unsigned char>(byte)));
+			}
+			for (const auto ch : filter.text) {
+				mix(uint64(static_cast<unsigned char>(ch)));
+			}
+			mix(filter.dialogId.has_value() ? uint64(1) : uint64(0));
+			if (filter.dialogId) {
+				mix(uint64(*filter.dialogId));
+			}
+			mix(uint64(filter.reversed ? 2 : 0) | uint64(filter.caseInsensitive ? 4 : 0));
+		}
+		auto fingerprint = std::string();
+		fingerprint.reserve(16);
+		for (auto shift = 60; shift >= 0; shift -= 4) {
+			fingerprint.push_back("0123456789abcdef"[(hash >> shift) & 0xf]);
+		}
+		currentFilterFingerprint = std::move(fingerprint);
+	}
+
 	auto exclByDialogId = buildExclusions(exclusions, shared);
 	auto result = std::make_shared<Cache>();
 	result->sharedPatterns = std::move(shared);
@@ -129,7 +184,11 @@ void rebuildCache() {
 		filteredMessages.clear();
 		nonMatches.fill(NonMatch{});
 		dialogsWithHiddenBlockedMessages.clear();
+		// Queued entries were evaluated against the previous pattern
+		// set; drop them rather than persisting stale results.
+		pendingPersist.clear();
 	}
+	loadPersistedFilterCache();
 }
 
 ExclusionsByDialogId buildExclusions(
@@ -148,6 +207,81 @@ ExclusionsByDialogId buildExclusions(
 		}
 	}
 	return exclusionsByDialogId;
+}
+
+void flushFilterCachePersistLocked() {
+	if (pendingPersist.empty()) {
+		return;
+	}
+	auto batch = std::vector<PendingPersist>();
+	batch.swap(pendingPersist);
+	if (!AyuSettings::getInstance().persistFilterCache()) {
+		return;
+	}
+	// Upserts first, erases last: an erase is always the final entry of
+	// its batch (invalidateSingle flushes right after queueing it), so
+	// the applied order matches the in-memory order.
+	auto upserts = std::vector<FilterCacheEntry>();
+	auto erases = std::vector<FilterCacheEntry>();
+	upserts.reserve(batch.size());
+	erases.reserve(batch.size());
+	for (const auto &pending : batch) {
+		const auto entry = FilterCacheEntry{
+			0,
+			ID(pending.dialog.first),
+			ID(pending.dialog.second),
+			int(pending.message),
+			pending.filtered,
+		};
+		(pending.erase ? erases : upserts).push_back(entry);
+	}
+	if (!upserts.empty()) {
+		AyuDatabase::replaceFilterCacheEntries(upserts);
+	}
+	if (!erases.empty()) {
+		AyuDatabase::removeFilterCacheEntries(erases);
+	}
+}
+
+void flushFilterCachePersist() {
+	const auto lock = std::lock_guard(filteredMessagesMutex);
+	flushFilterCachePersistLocked();
+}
+
+void loadPersistedFilterCache() {
+	if (!AyuSettings::getInstance().persistFilterCache()) {
+		return;
+	}
+	try {
+		const auto stored = AyuDatabase::getFilterCacheFingerprint();
+		if (stored != currentFilterFingerprint) {
+			// Pattern set changed (or first run): persisted evaluations
+			// are stale, drop them instead of trusting them blindly.
+			AyuDatabase::clearFilterCache();
+			AyuDatabase::setFilterCacheFingerprint(currentFilterFingerprint);
+			return;
+		}
+		const auto positives = AyuDatabase::getPositiveFilterCacheEntries();
+		const auto negatives = AyuDatabase::getRecentNegativeFilterCacheEntries(8192);
+		const auto lock = std::lock_guard(filteredMessagesMutex);
+		for (const auto &entry : positives) {
+			const auto key = DialogKey{
+				uint64(entry.dialogFirst),
+				uint64(entry.dialogSecond),
+			};
+			filteredMessages[key].insert(entry.messageId);
+			dialogsWithHiddenBlockedMessages.insert(key);
+		}
+		for (const auto &entry : negatives) {
+			const auto key = DialogKey{
+				uint64(entry.dialogFirst),
+				uint64(entry.dialogSecond),
+			};
+			Slot(key, entry.messageId) = NonMatch{ key, entry.messageId };
+		}
+	} catch (...) {
+		// Best-effort cache: any failure just means recomputation.
+	}
 }
 
 std::shared_ptr<const Cache> snapshot() {
@@ -170,6 +304,7 @@ std::shared_ptr<const Cache> snapshot() {
 	const auto lock = std::lock_guard(cacheMutex);
 	if (!cache) {
 		cache = std::move(next);
+		loadPersistedFilterCache();
 	}
 	return cache;
 }
@@ -217,14 +352,27 @@ void putFiltered(
 	const auto id = item->id.bare;
 	if (!res) {
 		Slot(key, id) = NonMatch{ key, id };
+		pendingPersist.push_back(PendingPersist{ key, id, false, false });
+		if (pendingPersist.size() >= kPersistBatchSize) {
+			flushFilterCachePersistLocked();
+		}
 		return;
 	}
 	auto &dialog = filteredMessages[key];
 	dialog.insert(id);
+	pendingPersist.push_back(PendingPersist{ key, id, true, false });
 	if (group) {
 		for (const auto &groupItem : group->items) {
 			dialog.insert(groupItem->id.bare);
+			pendingPersist.push_back(PendingPersist{
+				key,
+				groupItem->id.bare,
+				true,
+				false });
 		}
+	}
+	if (pendingPersist.size() >= kPersistBatchSize) {
+		flushFilterCachePersistLocked();
 	}
 }
 
@@ -242,6 +390,10 @@ void invalidateSingle(not_null<HistoryItem*> item) {
 			filteredMessages.erase(it);
 		}
 	}
+	pendingPersist.push_back(PendingPersist{ key, id, false, true });
+	// Erases flush immediately so a queued upsert for the same message
+	// can never resurrect a stale entry after a restart.
+	flushFilterCachePersistLocked();
 }
 
 void invalidate(not_null<HistoryItem*> item) {

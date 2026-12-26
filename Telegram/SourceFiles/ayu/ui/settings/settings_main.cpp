@@ -12,6 +12,7 @@
 #include "ayu/ui/settings/settings_chats.h"
 #include "ayu/ui/settings/settings_filters.h"
 #include "ayu/ui/settings/settings_general.h"
+#include "ayu/ui/settings/ayu_builder.h"
 #include "ayu/ui/settings/settings_other.h"
 #include "ayu/ui/ayu_logo.h"
 #include "ayu/ayu_settings.h"
@@ -141,6 +142,15 @@ void BuildCategories(SectionBuilder &builder) {
 		.icon = { &st::menuIconShowAll },
 		.onClick = [=] { AyuPlugins::Manage(&controller->session()); },
 	});
+	{
+		auto ayu = Settings::AyuBuilder::AyuSectionBuilder(builder);
+		ayu.addSettingToggle({
+			.id = u"ayu/pluginReceiveHooks"_q,
+			.title = tr::ayu_PluginReceiveHooks(),
+			.getter = &AyuSettings::pluginReceiveHooks,
+			.setter = &AyuSettings::setPluginReceiveHooks,
+		});
+	}
 #endif
 }
 

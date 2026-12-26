@@ -72,8 +72,13 @@
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 
+#include <QtCore/QDateTime>
 #include <QtGui/QClipboard>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QDialog>
+#include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QVBoxLayout>
 
 namespace MessageHistory {
 namespace {
@@ -1332,6 +1337,60 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				replyToMessage(found);
 			}
 		}, &st::menuIconReply);
+	}
+	if (actionItem && actionItemId.msg.bare != 0) {
+		const auto userId = ID(session().userId().bare & PeerId::kChatTypeMask);
+		const auto dialogId = getDialogIdFromPeer(_peer);
+		const auto messageId = actionItemId.msg.bare;
+		_menu->addAction(tr::ayu_ShowOriginalDeleted(tr::now), [=] {
+			const auto list = AyuDatabase::getDeletedMessages(
+				userId,
+				dialogId,
+				0,
+				messageId - 1,
+				messageId + 1,
+				10);
+			auto text = QString();
+			for (const auto &message : list) {
+				if (message.messageId != messageId) {
+					continue;
+				}
+				const auto date = QDateTime::fromSecsSinceEpoch(message.date)
+					.toString(u"yyyy-MM-dd HH:mm:ss"_q);
+				const auto edited = message.editDate > 0
+					? QDateTime::fromSecsSinceEpoch(message.editDate)
+						.toString(u"yyyy-MM-dd HH:mm:ss"_q)
+					: u"-"_q;
+				text = u"messageId: "_q + QString::number(message.messageId)
+					+ u"\nfromId: "_q + QString::number(message.fromId)
+					+ u"\ndate: "_q + date
+					+ u" (edited: "_q + edited + u")\nviews: "_q
+					+ QString::number(message.views)
+					+ u"\n\nexact stored text:\n"_q
+					+ QString::fromUtf8(message.text.data(), int(message.text.size()))
+					+ u"\n\n[serialized entities: "_q
+					+ QString::number(int(message.textEntities.size())) + u" bytes]"_q;
+				break;
+			}
+			if (text.isEmpty()) {
+				text = u"No stored record found in the local database."_q;
+			}
+			const auto dialog = new QDialog(this);
+			dialog->setAttribute(Qt::WA_DeleteOnClose);
+			dialog->setWindowTitle(tr::ayu_ShowOriginalDeleted(tr::now));
+			dialog->resize(520, 420);
+			const auto layout = new QVBoxLayout(dialog);
+			const auto view = new QPlainTextEdit(dialog);
+			view->setReadOnly(true);
+			view->setPlainText(text);
+			layout->addWidget(view);
+			const auto close = new QPushButton(tr::lng_cancel(tr::now), dialog);
+			QObject::connect(close, &QPushButton::clicked, dialog, [dialog] {
+				dialog->close();
+			});
+			layout->addWidget(close);
+			dialog->open();
+		}, &st::menuIconCopy);
 	}
 	if (lnkPhoto || lnkDocument) {
 		if (isUponSelected > 0) {

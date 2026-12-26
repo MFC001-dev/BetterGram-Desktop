@@ -49,6 +49,11 @@
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 
+#include <QtCore/QDateTime>
+#include <QtCore/QFile>
+#include <QtCore/QTextStream>
+#include <QtWidgets/QFileDialog>
+
 namespace AyuUi {
 namespace {
 
@@ -69,6 +74,44 @@ Fn<void()> ClearDeletedMessagesHandler(
 			.cancelText = tr::lng_cancel(),
 			.confirmStyle = &st::attentionBoxButton,
 		}));
+	};
+}
+
+Fn<void()> ExportDeletedMessagesHandler(
+		not_null<PeerData*> peer,
+		ID topicId) {
+	return [=] {
+		const auto path = QFileDialog::getSaveFileName(
+			nullptr,
+			tr::ayu_ExportDeletedMenuText(tr::now),
+			u"deleted-messages.txt"_q,
+			u"Text (*.txt)"_q);
+		if (path.isEmpty()) {
+			return;
+		}
+		const auto messages = AyuMessages::getDeletedMessages(
+			peer,
+			topicId,
+			0,
+			0,
+			1000000);
+		auto file = QFile(path);
+		if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+			return;
+		}
+		auto stream = QTextStream(&file);
+		stream.setEncoding(QStringConverter::Utf8);
+		stream << u"# BetterGram deleted messages export\n"_q
+			<< u"# Dialog: "_q << peer->name() << u"\n\n"_q;
+		for (const auto &message : messages) {
+			const auto date = QDateTime::fromSecsSinceEpoch(message.date)
+				.toString(u"yyyy-MM-dd HH:mm:ss"_q);
+			stream << u"["_q << date << u"] id="_q << message.messageId
+				<< u" from="_q << message.fromId
+				<< u" edited="_q << message.editDate << u"\n"_q
+				<< QString::fromUtf8(message.text.data(), int(message.text.size()))
+				<< u"\n\n"_q;
+		}
 	};
 }
 
@@ -347,6 +390,11 @@ void AddAyuGramActions(
 						topicId),
 					.icon = &st::menuIconClearAttention,
 					.isAttention = true,
+				});
+				addAction({
+					.text = tr::ayu_ExportDeletedMenuText(tr::now),
+					.handler = ExportDeletedMessagesHandler(peerData, topicId),
+					.icon = &st::menuIconArchive,
 				});
 			}
 		},
