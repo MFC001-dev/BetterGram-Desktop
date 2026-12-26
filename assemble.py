@@ -24,6 +24,8 @@ UPDATES = [
      '1e08d6068937212e8ee32b4155333a320551de15'),
     ('bettergram.patch.gz', '74071f34e7ac7bcee4dda6e9d1ab4a3d2557baeedba786f96256fdb2f625090d',
      '3869e11fcc1160bc9f5029a05959e25d11226481'),
+    ('features.patch.gz', '7b41a1044cd7fd87dad79738018787de73b2ce71bf4ee17eef84e8c6c558e741',
+     '28410badd14c1a0fc7370a345628d92380f3737d'),
 ]
 BASE_BRANCH = 'telegram-7.5.4'
 PORT_BRANCH = 'desktop'
@@ -113,7 +115,8 @@ def publish(base, port):
                 git('read-tree', '--prefix=.github/workflows/', workflows, env=env)
                 tree = git('write-tree', env=env)
             parent = existing
-            message = 'Build BetterGram for Windows, batch SQLite writes and bound filter misses'
+            message = ('Build BetterGram for Windows, batch SQLite writes and bound filter misses; '
+                       'persist filter cache, deleted-message tools, plugin limits and SDK')
         return git('commit-tree', tree, '-p', parent, '-m', message)
 
     baseline = ensure_branch(
