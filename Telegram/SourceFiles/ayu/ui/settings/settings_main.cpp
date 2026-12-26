@@ -154,61 +154,6 @@ void BuildCategories(SectionBuilder &builder) {
 #endif
 }
 
-void BuildLinks(SectionBuilder &builder) {
-	builder.addSkip();
-	builder.addDivider();
-	builder.addSkip();
-
-	builder.addSubsectionTitle(tr::ayu_LinksHeader());
-
-	const auto controller = builder.controller();
-
-	builder.addButton({
-		.id = u"ayu/channel"_q,
-		.title = tr::ayu_LinksChannel(),
-		.icon = { &st::menuIconChannel },
-		.label = rpl::single(u"@ayugram"_q),
-		.onClick = [=] {
-			controller->showPeerByLink(Window::PeerByLinkInfo{
-				.usernameOrId = u"ayugram"_q,
-			});
-		},
-	});
-	builder.addButton({
-		.id = u"ayu/chat"_q,
-		.title = tr::ayu_LinksChats(),
-		.icon = { &st::menuIconChats },
-		.label = rpl::single(u"@ayugramchat"_q),
-		.onClick = [=] {
-			controller->showPeerByLink(Window::PeerByLinkInfo{
-				.usernameOrId = u"ayugramchat"_q,
-			});
-		},
-	});
-	builder.addButton({
-		.id = u"ayu/crowdin"_q,
-		.title = tr::ayu_LinksTranslate(),
-		.icon = { &st::menuIconTranslate },
-		.label = rpl::single(u"Crowdin"_q),
-		.onClick = [=] {
-			QDesktopServices::openUrl(
-				QUrl(u"https://translate.ayugram.one"_q));
-		},
-	});
-	builder.addButton({
-		.id = u"ayu/website"_q,
-		.title = tr::ayu_LinksDocumentation(),
-		.icon = { &st::menuIconIpAddress },
-		.label = rpl::single(u"docs.ayugram.one"_q),
-		.onClick = [=] {
-			QDesktopServices::openUrl(
-				QUrl(u"https://docs.ayugram.one"_q));
-		},
-	});
-
-	builder.addSkip();
-}
-
 const auto kMeta = BuildHelper({
 	.id = AyuMain::Id(),
 	.parentId = MainId(),
@@ -219,7 +164,6 @@ const auto kMeta = BuildHelper({
 	builder.addSkip();
 	BuildVersionInfo(builder);
 	BuildCategories(builder);
-	BuildLinks(builder);
 });
 
 } // namespace

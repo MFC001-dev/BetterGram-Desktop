@@ -566,7 +566,8 @@ TopBar::TopBar(
 		const auto isCustomBadge = isCustomBadgePeer(getBareID(_peer));
 		const auto isExtera = isExteraPeer(getBareID(_peer));
 		const auto isSupporter = isSupporterPeer(getBareID(_peer));
-		if (isExtera || isSupporter || isCustomBadge) {
+		if (isExtera || isSupporter || isCustomBadge
+			|| hasBetterGramBadge(_peer)) {
 			_exteraBadge->setPremiumClickCallback(badgeClickHandler(_peer));
 		}
 		badgeUpdates = rpl::merge(

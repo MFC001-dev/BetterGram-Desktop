@@ -230,6 +230,8 @@ set(ayugram_files
         ayu/ui/boxes/message_shot_box.h
         ayu/ui/boxes/donate_qr_box.cpp
         ayu/ui/boxes/donate_qr_box.h
+        ayu/ui/boxes/bettergram_donate_qr_box.cpp
+        ayu/ui/boxes/bettergram_donate_qr_box.h
         ayu/ui/boxes/donate_info_box.cpp
         ayu/ui/boxes/donate_info_box.h
         ayu/ui/boxes/plugin_info_box.cpp
@@ -284,6 +286,10 @@ set(ayugram_files
         ayu/features/translator/implementations/base.h
         ayu/features/filters/filters_controller.cpp
         ayu/features/filters/filters_controller.h
+        ayu/features/badges/badge_manager.cpp
+        ayu/features/badges/badge_manager.h
+        ayu/features/badges/bettergram_badges.cpp
+        ayu/features/badges/bettergram_badges.h
         ayu/features/filters/filters_cache_controller.cpp
         ayu/features/filters/filters_cache_controller.h
         ayu/features/filters/filters_utils.cpp

@@ -76,6 +76,8 @@ public:
 		const style::icon *verified = nullptr;
 		const style::icon *exteraOfficial = nullptr;
 		const style::icon *exteraSupporter = nullptr;
+		const style::icon *bettergramSupporter = nullptr;
+		const style::icon *bettergramAdmin = nullptr;
 		const style::icon *premium = nullptr;
 		const style::color *scam = nullptr;
 		const style::color *direct = nullptr;
@@ -124,6 +126,8 @@ private:
 	int drawExteraCustom(QPainter &p, const Descriptor &descriptor);
 	int drawExteraOfficial(QPainter &p, const Descriptor &descriptor);
 	int drawExteraSupporter(QPainter &p, const Descriptor &descriptor);
+	int drawBetterGramSupporter(QPainter &p, const Descriptor &descriptor);
+	int drawBetterGramAdmin(QPainter &p, const Descriptor &descriptor);
 
 	std::unique_ptr<EmojiStatus> _emojiStatus;
 	std::unique_ptr<EmojiStatus> _exteraCustomStatus;

@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/badges/badge_manager.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "styles/style_info.h"
 
@@ -295,7 +296,11 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 		}
 		return drawTextBadge(p, descriptor, *type);
 	}
-	const auto verifyCheck = descriptor.verified && peer->isVerified();
+	const auto verifyCheck = descriptor.verified
+		&& (peer->isVerified()
+			|| BadgeManager::getInstance().hasLevel(
+				getBareID(peer),
+				BetterGramBadges::Level::Verified));
 	const auto premiumMark = descriptor.premium
 		&& peer->session().premiumBadgesShown();
 	const auto emojiStatus = premiumMark
@@ -317,21 +322,46 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 		&& !paintVerify
 		&& !hidePremiumStatuses;
 
+	const auto bettergramMasks = BadgeManager::getInstance().levelsFor(
+		getBareID(peer));
+	const auto paintBetterGramAdmin = (bettergramMasks
+			& uint8_t(BetterGramBadges::Level::Admin))
+		&& descriptor.bettergramAdmin
+		&& !hidePremiumStatuses;
+	const auto paintBetterGramSupporter = !(bettergramMasks
+			& uint8_t(BetterGramBadges::Level::Admin))
+		&& (bettergramMasks
+			& uint8_t(BetterGramBadges::Level::Supporter))
+		&& descriptor.bettergramSupporter
+		&& !hidePremiumStatuses;
+	const auto paintBetterGram = paintBetterGramAdmin
+		|| paintBetterGramSupporter;
 	const auto paintExteraCustom = isCustomBadgePeer(getBareID(peer))
 		&& !hidePremiumStatuses;
-	const auto paintExteraDev = isExteraPeer(getBareID(peer))
-		&& !paintExteraCustom
+	const auto paintExteraDev = !paintExteraCustom
+		&& isExteraPeer(getBareID(peer))
 		&& !hidePremiumStatuses;
 	const auto paintExteraSupporter = !paintExteraDev
-		&& isSupporterPeer(getBareID(peer))
 		&& !paintExteraCustom
+		&& isSupporterPeer(getBareID(peer))
 		&& !hidePremiumStatuses;
-	const auto paintExtera = paintExteraDev || paintExteraSupporter;
+	const auto paintExteraBadge = paintExteraDev || paintExteraSupporter;
+	const auto paintExtera = paintBetterGram || paintExteraBadge;
+	// exteraWidth is the total width of the badge group drawn at the
+	// exteraGram slot: the exteraGram badge first (official ordering),
+	// the BetterGram badge immediately to its right. With Telegram
+	// Premium the star is drawn before the whole group, so all of
+	// them end up next to each other instead of replacing each other.
 	auto exteraWidth = 0;
 	if (paintExteraDev) {
 		exteraWidth = descriptor.exteraOfficial->width();
 	} else if (paintExteraSupporter) {
 		exteraWidth = descriptor.exteraSupporter->width();
+	}
+	if (paintBetterGramAdmin) {
+		exteraWidth += descriptor.bettergramAdmin->width();
+	} else if (paintBetterGramSupporter) {
+		exteraWidth += descriptor.bettergramSupporter->width();
 	}
 	const auto customEmojiSkip = (st::emojiSize
 		- Ui::Text::AdjustCustomEmojiSize(st::emojiSize)) / 2;
@@ -377,7 +407,7 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 			rectForName.setWidth(rectForName.width() - verifyWidth);
 		}
 		result += drawExteraCustom(p, descriptor);
-		if (!paintVerify) {
+		if (!paintVerify && !paintBetterGram) {
 			return result;
 		}
 		if (paintVerify) {
@@ -397,9 +427,18 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 			descriptor.nameWidth += result;
 		}
 		if (paintExteraDev) {
-			result += drawExteraOfficial(p, descriptor);
-		} else {
-			result += drawExteraSupporter(p, descriptor);
+			const auto w = drawExteraOfficial(p, descriptor);
+			result += w;
+			descriptor.nameWidth += w;
+		} else if (paintExteraSupporter) {
+			const auto w = drawExteraSupporter(p, descriptor);
+			result += w;
+			descriptor.nameWidth += w;
+		}
+		if (paintBetterGramAdmin) {
+			result += drawBetterGramAdmin(p, descriptor);
+		} else if (paintBetterGramSupporter) {
+			result += drawBetterGramSupporter(p, descriptor);
 		}
 		return result;
 	}
@@ -567,6 +606,34 @@ int PeerBadge::drawExteraSupporter(QPainter &p, const Descriptor &descriptor) {
 	const auto rectForName = descriptor.rectForName;
 	const auto nameWidth = descriptor.nameWidth;
 	descriptor.exteraSupporter->paint(
+		p,
+		rectForName.x() + std::min(nameWidth, rectForName.width() - iconw),
+		rectForName.y(),
+		descriptor.outerWidth);
+	return iconw;
+}
+
+int PeerBadge::drawBetterGramSupporter(
+		QPainter &p,
+		const Descriptor &descriptor) {
+	const auto iconw = descriptor.bettergramSupporter->width();
+	const auto rectForName = descriptor.rectForName;
+	const auto nameWidth = descriptor.nameWidth;
+	descriptor.bettergramSupporter->paint(
+		p,
+		rectForName.x() + std::min(nameWidth, rectForName.width() - iconw),
+		rectForName.y(),
+		descriptor.outerWidth);
+	return iconw;
+}
+
+int PeerBadge::drawBetterGramAdmin(
+		QPainter &p,
+		const Descriptor &descriptor) {
+	const auto iconw = descriptor.bettergramAdmin->width();
+	const auto rectForName = descriptor.rectForName;
+	const auto nameWidth = descriptor.nameWidth;
+	descriptor.bettergramAdmin->paint(
 		p,
 		rectForName.x() + std::min(nameWidth, rectForName.width() - iconw),
 		rectForName.y(),

@@ -178,7 +178,9 @@ Cover::Cover(
 	0, // customStatusLoopsLimit
 	(Info::Profile::BadgeType::Extera
 		| Info::Profile::BadgeType::ExteraSupporter
-		| Info::Profile::BadgeType::ExteraCustom))
+		| Info::Profile::BadgeType::ExteraCustom
+		| Info::Profile::BadgeType::BetterGramSupporter
+		| Info::Profile::BadgeType::BetterGramAdmin))
 , _userpic(
 	this,
 	controller,

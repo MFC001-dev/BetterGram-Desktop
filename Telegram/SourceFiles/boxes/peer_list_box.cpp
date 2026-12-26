@@ -943,6 +943,12 @@ int PeerListRow::paintNameIconGetWidth(
 		.exteraSupporter = &(selected
 			? st::dialogsExteraSupporterIcon.over
 			: st::dialogsExteraSupporterIcon.icon),
+		.bettergramSupporter = &(selected
+			? st::dialogsBetterGramSupporterIcon.over
+			: st::dialogsBetterGramSupporterIcon.icon),
+		.bettergramAdmin = &(selected
+			? st::dialogsBetterGramAdminIcon.over
+			: st::dialogsBetterGramAdminIcon.icon),
 		.premium = &(selected
 			? st::dialogsPremiumIcon.over
 			: st::dialogsPremiumIcon.icon),

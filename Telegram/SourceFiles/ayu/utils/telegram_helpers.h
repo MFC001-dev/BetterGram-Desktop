@@ -79,6 +79,17 @@ rpl::producer<Info::Profile::Badge::Content> ExteraBadgeTypeFromPeer(
 	not_null<PeerData*> peer);
 Fn<void()> badgeClickHandler(not_null<PeerData*> peer);
 
+// BetterGram's own signed-badge helpers (separate from the AyuGram
+// exteraGram badge functions above; the two are combined at paint
+// sites, never substituted). BetterGramBadgeTypeForPeer returns the
+// Supporter/Admin bits for the profile badge widget; the Verified
+// level is reported by hasBetterGramVerifiedBadge and drawn by the
+// regular verified widget.
+[[nodiscard]] base::flags<Info::Profile::BadgeType>
+BetterGramBadgeTypeForPeer(not_null<PeerData*> peer);
+[[nodiscard]] bool hasBetterGramBadge(not_null<PeerData*> peer);
+[[nodiscard]] bool hasBetterGramVerifiedBadge(not_null<PeerData*> peer);
+
 bool isMessageHidden(not_null<HistoryItem*> item);
 
 void MarkAsReadChatList(not_null<Dialogs::MainList*> list);

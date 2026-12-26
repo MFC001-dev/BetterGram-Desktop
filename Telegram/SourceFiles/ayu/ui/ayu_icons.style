@@ -43,6 +43,8 @@ outChannelBadgeSelectedIcon: icon {{ "ayu/channel", msgOutDateFgSelected }};
 
 infoExteraOfficialBadge: icon {{ "ayu/extera_official", profileVerifiedCheckBg }};
 infoExteraSupporterBadge: icon {{ "ayu/extera_badge", profileVerifiedCheckBg }};
+infoBetterGramSupporterBadge: icon {{ "ayu/bettergram_supporter", profileVerifiedCheckBg }};
+infoBetterGramAdminBadge: icon {{ "ayu/bettergram_admin", profileVerifiedCheckBg }};
 
 winEnterWithGuestIcon: icon {{ "ayu/ghost_tray", windowFg }};
 
@@ -73,6 +75,16 @@ dialogsExteraSupporterIcon: ThreeStateIcon {
 	icon: icon {{ "ayu/dialogs_extera_supporter", dialogsVerifiedIconBg }};
 	over: icon {{ "ayu/dialogs_extera_supporter", dialogsVerifiedIconBgOver }};
 	active: icon {{ "ayu/dialogs_extera_supporter", dialogsVerifiedIconBgActive }};
+}
+dialogsBetterGramSupporterIcon: ThreeStateIcon {
+	icon: icon {{ "ayu/dialogs_bettergram_supporter", dialogsVerifiedIconBg }};
+	over: icon {{ "ayu/dialogs_bettergram_supporter", dialogsVerifiedIconBgOver }};
+	active: icon {{ "ayu/dialogs_bettergram_supporter", dialogsVerifiedIconBgActive }};
+}
+dialogsBetterGramAdminIcon: ThreeStateIcon {
+	icon: icon {{ "ayu/dialogs_bettergram_admin", dialogsVerifiedIconBg }};
+	over: icon {{ "ayu/dialogs_bettergram_admin", dialogsVerifiedIconBgOver }};
+	active: icon {{ "ayu/dialogs_bettergram_admin", dialogsVerifiedIconBgActive }};
 }
 
 ayuHistoryFileInPlugin: icon {{ "ayu/history_file_plugin", historyFileInIconFg }};

@@ -11,6 +11,9 @@
 #include "ayu/ui/settings/ayu_builder.h"
 #include "ayu/ui/settings/settings_ayu_utils.h"
 #include "ayu/ui/settings/settings_main.h"
+#include "ayu/ui/boxes/bettergram_donate_qr_box.h"
+#include "ayu/features/badges/badge_manager.h"
+#include "ayu/utils/telegram_helpers.h"
 #include "ayu/ayu_settings.h"
 #include "boxes/abstract_box.h"
 #include "core/application.h"
@@ -20,6 +23,8 @@
 #include "ui/boxes/confirm_box.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/buttons.h"
+#include "ui/widgets/checkbox.h"
+#include "ui/widgets/fields/input_field.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/integration.h"
 #include "ui/painter.h"
@@ -33,6 +38,12 @@
 
 #include <QDesktopServices>
 #include <QGuiApplication>
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+
+#include <vector>
 #include <QSvgRenderer>
 
 namespace Settings {
@@ -116,23 +127,239 @@ struct Asset {
 	return button;
 }
 
-void AddCryptoDonate(
+// BetterGram's own TON donate button. The QR box encodes a
+// ton://transfer link whose comment is pre-filled with the current
+// user's own Telegram id, so the admin can issue the badge by id.
+void AddBetterGramTonDonate(
 		not_null<Window::SessionController*> controller,
-		const QString &name,
-		const QString &address,
 		not_null<Ui::VerticalLayout*> container) {
+	const auto ownId = QString::number(
+		qint64(getBareID(controller->session().user())));
 	const auto button = AddDonate(
 		AddButtonWithIcon(
 			container,
-			rpl::single(name),
+			rpl::single(u"TON"_q),
 			st::settingsButton),
-		name);
+		u"ton"_q);
 	button->setClickedCallback([=] {
 		auto box = Box(
-			Ui::FillDonateQrBox,
-			address,
-			GetAsset(name).icon);
+			Ui::FillBetterGramDonateQrBox,
+			u"UQA8RTGoYKdFT-pDkDDPGI1FPnxWOTL5eWUKANpSyg4jyCaT"_q,
+			ownId,
+			GetAsset(u"ton"_q).icon);
 		controller->show(std::move(box));
+	});
+}
+
+// Owner-only issuance of signed BetterGram badges by Telegram id.
+// The private key is used in memory for this one action and is
+// never stored by the client. Signing is self-verified against the
+// embedded public key inside BadgeManager, so a key that does not
+// belong to this build's owner keypair is refused before anything
+// is published. Without a GitHub token the updated registry is
+// saved next to the executable for manual upload.
+void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
+	const auto controller = builder.controller();
+	builder.add([=](const BuildContext &ctx) {
+		v::match(ctx, [&](const WidgetContext &wctx) {
+			const auto container = wctx.container;
+
+			AddSubsectionTitle(
+				container,
+				tr::ayu_bettergram_badges_header());
+
+			const auto uidField = container->add(
+				object_ptr<Ui::InputField>(
+					container,
+					st::settingsChatIntroField,
+					tr::ayu_bettergram_badge_uid_placeholder()),
+				st::settingsChatIntroFieldMargins);
+			const auto daysField = container->add(
+				object_ptr<Ui::InputField>(
+					container,
+					st::settingsChatIntroField,
+					tr::ayu_bettergram_badge_days_placeholder(),
+					u"365"_q),
+				st::settingsChatIntroFieldMargins);
+
+			const auto supporterCheck = container->add(
+				object_ptr<Ui::Checkbox>(
+					container,
+					tr::ayu_bettergram_supporter_title(tr::now),
+					true),
+				st::settingsCheckboxPadding);
+			const auto adminCheck = container->add(
+				object_ptr<Ui::Checkbox>(
+					container,
+					tr::ayu_bettergram_admin_title(tr::now),
+					false),
+				st::settingsCheckboxPadding);
+			const auto verifiedCheck = container->add(
+				object_ptr<Ui::Checkbox>(
+					container,
+					tr::ayu_bettergram_verified_title(tr::now),
+					false),
+				st::settingsCheckboxPadding);
+
+			const auto privateKeyField = container->add(
+				object_ptr<Ui::InputField>(
+					container,
+					st::settingsChatIntroField,
+					tr::ayu_bettergram_badge_private_key_placeholder()),
+				st::settingsChatIntroFieldMargins);
+			const auto tokenField = container->add(
+				object_ptr<Ui::InputField>(
+					container,
+					st::settingsChatIntroField,
+					tr::ayu_bettergram_badge_token_placeholder()),
+				st::settingsChatIntroFieldMargins);
+
+			const auto checkedLevels = [=] {
+				auto result = std::vector<BetterGramBadges::Level>();
+				if (supporterCheck->checked()) {
+					result.push_back(BetterGramBadges::Level::Supporter);
+				}
+				if (adminCheck->checked()) {
+					result.push_back(BetterGramBadges::Level::Admin);
+				}
+				if (verifiedCheck->checked()) {
+					result.push_back(BetterGramBadges::Level::Verified);
+				}
+				return result;
+			};
+
+			const auto publishRegistry = [=](const QString &doneText) {
+				const auto token = tokenField->getTextWithTags().text
+					.trimmed();
+				if (token.isEmpty()) {
+					const auto path = QDir(
+						QCoreApplication::applicationDirPath())
+						.filePath(u"bettergram_badges.json"_q);
+					auto file = QFile(path);
+					if (file.open(QIODevice::WriteOnly)) {
+						file.write(BadgeManager::getInstance().registryData());
+						file.close();
+					}
+					controller->showToast(
+						tr::ayu_bettergram_badge_saved_locally(
+							tr::now,
+							lt_path,
+							path));
+					return;
+				}
+				BadgeManager::getInstance().uploadRegistry(token, [=](bool ok) {
+					controller->showToast(ok
+						? doneText
+						: tr::ayu_bettergram_badge_upload_failed(tr::now));
+					if (ok) {
+						BadgeManager::getInstance().fetchRegistry();
+					}
+				});
+			};
+
+			const auto parseUid = [=] {
+				auto ok = false;
+				const auto uid = uidField->getTextWithTags().text
+					.trimmed().toLongLong(&ok);
+				return (ok && uid > 0)
+					? std::optional<int64_t>(uid)
+					: std::optional<int64_t>();
+			};
+
+			AddButtonWithIcon(
+				container,
+				tr::ayu_bettergram_badge_issue(),
+				st::settingsButton)->setClickedCallback([=] {
+				const auto uid = parseUid();
+				if (!uid) {
+					controller->showToast(
+						tr::ayu_bettergram_badge_bad_uid(tr::now));
+					return;
+				}
+				if (!BetterGramBadges::HasEmbeddedPublicKey()) {
+					controller->showToast(
+						tr::ayu_bettergram_badge_no_public_key(tr::now));
+					return;
+				}
+				auto daysOk = false;
+				auto days = daysField->getTextWithTags().text
+					.trimmed().toLongLong(&daysOk);
+				if (!daysOk || days < 0) {
+					days = 365;
+				}
+				const auto exp = days == 0
+					? int64_t(0)
+					: QDateTime::currentSecsSinceEpoch() + days * 86400;
+
+				auto levels = checkedLevels();
+				if (levels.empty()) {
+					levels.push_back(BetterGramBadges::Level::Supporter);
+				}
+				const auto keyText = privateKeyField->getTextWithTags()
+					.text.toStdString();
+				for (const auto level : levels) {
+					auto error = BadgeManager::IssueError::None;
+					if (!BadgeManager::getInstance().issueBadge(
+							*uid,
+							level,
+							exp,
+							keyText,
+							error)) {
+						controller->showToast(error
+							== BadgeManager::IssueError::KeyMismatch
+							? tr::ayu_bettergram_badge_bad_key_mismatch(
+								tr::now)
+							: error
+								== BadgeManager::IssueError::NoEmbeddedPublicKey
+							? tr::ayu_bettergram_badge_no_public_key(
+								tr::now)
+							: tr::ayu_bettergram_badge_bad_key(tr::now));
+						return;
+					}
+				}
+				publishRegistry(tr::ayu_bettergram_badge_issued(
+					tr::now,
+					lt_id,
+					QString::number(*uid)));
+			});
+
+			AddButtonWithIcon(
+				container,
+				tr::ayu_bettergram_badge_revoke(),
+				st::settingsButton)->setClickedCallback([=] {
+				const auto uid = parseUid();
+				if (!uid) {
+					controller->showToast(
+						tr::ayu_bettergram_badge_bad_uid(tr::now));
+					return;
+				}
+				auto levels = checkedLevels();
+				auto removed = false;
+				if (levels.empty()) {
+					removed = BadgeManager::getInstance().revokeBadge(*uid, std::nullopt);
+				} else {
+					for (const auto level : levels) {
+						removed = BadgeManager::getInstance().revokeBadge(*uid, level)
+							|| removed;
+					}
+				}
+				if (!removed) {
+					controller->showToast(
+						tr::ayu_bettergram_badge_bad_uid(tr::now));
+					return;
+				}
+				publishRegistry(tr::ayu_bettergram_badge_revoked(
+					tr::now,
+					lt_id,
+					QString::number(*uid)));
+			});
+		}, [&](const SearchContext &sctx) {
+			sctx.entries->push_back({
+				.id = u"ayu/bettergramBadges"_q,
+				.title = tr::ayu_bettergram_badges_header(tr::now),
+				.section = sctx.sectionId,
+			});
+		});
 	});
 }
 
@@ -143,49 +370,26 @@ void BuildDonations(SectionBuilder &builder) {
 			const auto container = wctx.container;
 
 			AddSubsectionTitle(container, tr::ayu_SupportHeader());
+			AddBetterGramTonDonate(controller, container);
 			AddDonate(
 				AddButtonWithIcon(
 					container,
-					rpl::single(u"Boosty"_q),
+					rpl::single(u"GitHub"_q),
 					st::settingsButton),
-				u"boosty"_q
+				u"github"_q
 			)->setClickedCallback([=] {
 				QDesktopServices::openUrl(
-					QUrl(u"https://boosty.to/alexeyzavar"_q));
+					QUrl(u"https://github.com/MFC001-dev/BetterGram-Desktop"_q));
 			});
-			AddCryptoDonate(
-				controller,
-				u"TON"_q,
-				u"UQA4i8U8vP3mYUZSV3KqDQEHPwmhninEqCkkKc7BITQ652de"_q,
-				container);
-			AddCryptoDonate(
-				controller,
-				u"Bitcoin"_q,
-				u"bc1qdk6qq4mzq5yap3fpy0qau3246w3m3uwac9f0xd"_q,
-				container);
-			AddCryptoDonate(
-				controller,
-				u"Ethereum"_q,
-				u"0x405589857C8DFAb45B2027c68ad1e58877FDa347"_q,
-				container);
-			AddCryptoDonate(
-				controller,
-				u"Solana"_q,
-				u"8ZHQpPxpsdRjsWoBcF1dmvRM5dB6zEhJ3jMBFZjYfyHs"_q,
-				container);
-			AddCryptoDonate(
-				controller,
-				u"Tron"_q,
-				u"TRpbajq38qU8joThgAfKJLyEPbNjzsdPJ1"_q,
-				container);
 			AddSkip(container);
 
+			const auto ownId = QString::number(
+				qint64(getBareID(controller->session().user())));
 			AddDividerText(
 				container,
-				tr::ayu_SupportDescription2(
-					lt_item,
-					tr::ayu_SupportDescription1(tr::url(u"tg://support"_q)),
-					tr::marked));
+				tr::ayu_bettergram_donate_comment_hint(
+					lt_id,
+					ownId));
 		}, [&](const SearchContext &sctx) {
 			sctx.entries->push_back({
 				.id = u"ayu/donate"_q,
@@ -282,6 +486,8 @@ const auto kMeta = BuildHelper({
 
 	builder.addSkip();
 	BuildDonations(builder);
+	builder.addSkip();
+	BuildBetterGramBadgeIssuance(builder);
 	builder.addSkip();
 	builder.addSubsectionTitle(tr::ayu_CategoryOther());
 	BuildCrashReporting(builder, ayu);

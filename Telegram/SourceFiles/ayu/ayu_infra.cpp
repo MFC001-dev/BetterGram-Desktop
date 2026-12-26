@@ -9,6 +9,7 @@
 #include "ayu/data/ayu_database.h"
 #include "ayu/features/translator/ayu_translator.h"
 #include "ayu/ui/ayu_logo.h"
+#include "ayu/features/badges/badge_manager.h"
 #include "ayu/utils/rc_manager.h"
 #include "ayu/ayu_lang.h"
 #include "ayu/ayu_settings.h"
@@ -55,6 +56,7 @@ void InitWorker() {
 
 void InitRCManager() {
 	RCManager::getInstance().start();
+	BadgeManager::getInstance().start();
 }
 
 void InitTranslator() {

@@ -747,6 +747,8 @@ void TopBarWidget::paintTopBar(QPainter &p) {
 			.verified = &st::dialogsVerifiedIcon,
 			.exteraOfficial = &st::dialogsExteraOfficialIcon.icon,
 			.exteraSupporter = &st::dialogsExteraSupporterIcon.icon,
+			.bettergramSupporter = &st::dialogsBetterGramSupporterIcon.icon,
+			.bettergramAdmin = &st::dialogsBetterGramAdminIcon.icon,
 			.premium = &st::dialogsPremiumIcon.icon,
 			.scam = &st::attentionButtonFg,
 			.direct = &st::windowSubTextFg,

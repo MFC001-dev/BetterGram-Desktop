@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "styles/style_ayu_icons.h"
+#include "ayu/features/badges/badge_manager.h"
 
 #include <QtGui/QPainter>
 
@@ -32,11 +33,14 @@ namespace Info::Profile {
 namespace {
 
 [[nodiscard]] bool HasPremiumClick(const Badge::Content &content) {
-	return content.badge == BadgeType::Premium
-		|| (content.badge == BadgeType::Verified && content.emojiStatusId)
-		|| (content.badge == BadgeType::Extera)
-		|| (content.badge == BadgeType::ExteraSupporter)
-		|| (content.badge == BadgeType::ExteraCustom);
+	const auto flags = base::flags<BadgeType>(content.badge);
+	return (flags & BadgeType::Premium)
+		|| ((flags & BadgeType::Verified) && content.emojiStatusId)
+		|| (flags & BadgeType::Extera)
+		|| (flags & BadgeType::ExteraSupporter)
+		|| (flags & BadgeType::ExteraCustom)
+		|| (flags & BadgeType::BetterGramSupporter)
+		|| (flags & BadgeType::BetterGramAdmin);
 }
 
 } // namespace
@@ -71,14 +75,17 @@ Ui::RpWidget *Badge::widget() const {
 }
 
 void Badge::setContent(Content content) {
-	if (!(_allowed & content.badge)
-		|| (!_session->premiumBadgesShown()
-			&& content.badge == BadgeType::Premium)) {
-		content.badge = BadgeType::None;
+	// Keep only the allowed bits; drop the Premium bit alone when
+	// premium badges are hidden. Combined contents (official +
+	// exteraGram + BetterGram flags) lose single bits instead of
+	// the whole content.
+	auto filtered = base::flags<BadgeType>(content.badge) & _allowed;
+	if (!_session->premiumBadgesShown()) {
+		filtered = base::flags<BadgeType>(static_cast<BadgeType>(
+			filtered.value()
+				& ~base::flags<BadgeType>(BadgeType::Premium).value()));
 	}
-	if (!(_allowed & content.badge)) {
-		content.badge = BadgeType::None;
-	}
+	content.badge = static_cast<BadgeType>(filtered.value());
 	if (_content == content) {
 		return;
 	}
@@ -90,45 +97,62 @@ void Badge::setContent(Content content) {
 		return;
 	}
 	_view.create(_parent);
+	const auto badgeFlags = base::flags<BadgeType>(_content.badge);
+	const auto hasBadge = [&](BadgeType type) {
+		return (badgeFlags & type).value() != 0;
+	};
+	const auto betterGramIcon = hasBadge(BadgeType::BetterGramAdmin)
+		? &st::infoBetterGramAdminBadge
+		: hasBadge(BadgeType::BetterGramSupporter)
+		? &st::infoBetterGramSupporterBadge
+		: nullptr;
 	_view->setAccessibleName([&] {
-		switch (_content.badge) {
-		case BadgeType::Verified:
+		if (hasBadge(BadgeType::BetterGramAdmin)) {
+			return tr::ayu_bettergram_admin_title(tr::now);
+		}
+		if (hasBadge(BadgeType::BetterGramSupporter)) {
+			return tr::ayu_bettergram_supporter_title(tr::now);
+		}
+		if (hasBadge(BadgeType::Verified)) {
 			return tr::lng_sr_verified_badge(tr::now);
-		case BadgeType::BotVerified:
+		}
+		if (hasBadge(BadgeType::BotVerified)) {
 			return tr::lng_sr_bot_verified_badge(tr::now);
-		default:
-		case BadgeType::Premium:
+		}
+		if (hasBadge(BadgeType::Premium)) {
 			if (_content.emojiStatusId) {
 				return tr::lng_profile_bot_emoji_status_access(tr::now);
 			}
 			return tr::lng_premium_summary_title(tr::now);
-		case BadgeType::Scam:
+		}
+		if (hasBadge(BadgeType::Scam)) {
 			return tr::lng_scam_badge(tr::now);
-		case BadgeType::Fake:
+		}
+		if (hasBadge(BadgeType::Fake)) {
 			return tr::lng_fake_badge(tr::now);
-		case BadgeType::Direct:
+		}
+		if (hasBadge(BadgeType::Direct)) {
 			return tr::lng_direct_badge(tr::now);
 		}
-		Unexpected("badge type");
+		return tr::lng_premium_summary_title(tr::now);
 	}());
 	_view->show();
-	switch (_content.badge) {
-	case BadgeType::ExteraCustom:
-	case BadgeType::Verified:
-	case BadgeType::BotVerified:
-	case BadgeType::Premium: {
+	if (hasBadge(BadgeType::ExteraCustom)
+		|| hasBadge(BadgeType::Verified)
+		|| hasBadge(BadgeType::BotVerified)
+		|| hasBadge(BadgeType::Premium)) {
 		const auto id = _content.emojiStatusId;
 		const auto emoji = id
 			? (Data::FrameSizeFromTag(sizeTag())
 				/ style::DevicePixelRatio())
 			: 0;
 		const auto &style = st();
-		const auto icon = (_content.badge == BadgeType::Verified)
+		const auto icon = hasBadge(BadgeType::Verified)
 			? &style.verified
 			: id
 			? nullptr
 			: &style.premium;
-		const auto iconForeground = (_content.badge == BadgeType::Verified)
+		const auto iconForeground = hasBadge(BadgeType::Verified)
 			? &style.verifiedCheck
 			: nullptr;
 		if (id) {
@@ -136,7 +160,7 @@ void Badge::setContent(Content content) {
 				Data::EmojiStatusCustomId(id),
 				[raw = _view.data()] { raw->update(); },
 				sizeTag());
-			if (_content.badge == BadgeType::BotVerified) {
+			if (hasBadge(BadgeType::BotVerified)) {
 				_emojiStatus = MakeWrappedEmoji<Ui::Text::FirstFrameEmoji>(
 					std::move(_emojiStatus));
 			} else if (_customStatusLoopsLimit > 0) {
@@ -145,8 +169,13 @@ void Badge::setContent(Content content) {
 					_customStatusLoopsLimit);
 			}
 		}
-		const auto width = emoji + (icon ? icon->width() : 0);
-		const auto height = std::max(emoji, icon ? icon->height() : 0);
+		const auto width = emoji
+			+ (icon ? icon->width() : 0)
+			+ (betterGramIcon ? betterGramIcon->width() : 0);
+		const auto height = std::max({
+			emoji,
+			icon ? icon->height() : 0,
+			betterGramIcon ? betterGramIcon->height() : 0 });
 		_view->resize(width, height);
 		_view->paintRequest(
 		) | rpl::on_next([=, check = _view.data()]{
@@ -188,21 +217,36 @@ void Badge::setContent(Content content) {
 					}
 				}
 			}
+			if (betterGramIcon) {
+				auto p = QPainter(check);
+				const auto x = emoji + (icon ? icon->width() : 0);
+				if (_overrideSt) {
+					betterGramIcon->paint(
+						p,
+						x,
+						0,
+						check->width(),
+						_overrideSt->premiumFg->c);
+				} else {
+					betterGramIcon->paint(p, x, 0, check->width());
+				}
+			}
 		}, _view->lifetime());
-	} break;
-	case BadgeType::Scam:
-	case BadgeType::Fake:
-	case BadgeType::Direct: {
-		const auto type = (_content.badge == BadgeType::Direct)
+	} else if (hasBadge(BadgeType::Scam)
+		|| hasBadge(BadgeType::Fake)
+		|| hasBadge(BadgeType::Direct)) {
+		const auto type = hasBadge(BadgeType::Direct)
 			? Ui::TextBadgeType::Direct
-			: (_content.badge == BadgeType::Fake)
+			: hasBadge(BadgeType::Fake)
 			? Ui::TextBadgeType::Fake
 			: Ui::TextBadgeType::Scam;
 		const auto size = Ui::TextBadgeSize(type);
 		const auto skip = st::infoVerifiedCheckPosition.x();
+		const auto iconWidth = betterGramIcon ? betterGramIcon->width() : 0;
+		const auto iconHeight = betterGramIcon ? betterGramIcon->height() : 0;
 		_view->resize(
-			size.width() + 2 * skip,
-			size.height() + 2 * skip);
+			size.width() + 2 * skip + iconWidth,
+			std::max(size.height() + 2 * skip, iconHeight));
 		_view->paintRequest(
 		) | rpl::on_next([=, badge = _view.data()]{
 			auto p = QPainter(badge);
@@ -216,32 +260,76 @@ void Badge::setContent(Content content) {
 					: (type == Ui::TextBadgeType::Direct
 						? st::windowSubTextFg
 						: st::attentionButtonFg));
+			if (betterGramIcon) {
+				const auto x = size.width() + 2 * skip;
+				const auto y = (badge->height() - iconHeight) / 2;
+				if (_overrideSt) {
+					betterGramIcon->paint(
+						p,
+						x,
+						y,
+						badge->width(),
+						_overrideSt->premiumFg->c);
+				} else {
+					betterGramIcon->paint(p, x, y, badge->width());
+				}
+			}
 			}, _view->lifetime());
-	} break;
-	case BadgeType::Extera:
-	case BadgeType::ExteraSupporter: {
-		const auto icon = (_content.badge == BadgeType::Extera)
+	} else if (hasBadge(BadgeType::Extera)
+		|| hasBadge(BadgeType::ExteraSupporter)
+		|| hasBadge(BadgeType::BetterGramSupporter)
+		|| hasBadge(BadgeType::BetterGramAdmin)) {
+		// Official exteraGram ordering: the exteraGram badge first,
+		// the BetterGram badge appended right next to it. Both may
+		// be present at once; the widget simply grows wider (its
+		// callers position following badges by widget width).
+		const auto exteraIcon = hasBadge(BadgeType::Extera)
 			? &st::infoExteraOfficialBadge
-			: &st::infoExteraSupporterBadge;
+			: hasBadge(BadgeType::ExteraSupporter)
+			? &st::infoExteraSupporterBadge
+			: nullptr;
 		const auto skip = st::infoVerifiedCheckPosition.x();
-		_view->resize(
-			icon->width() + skip,
-			icon->height());
+		auto width = skip;
+		auto height = 0;
+		if (exteraIcon) {
+			width += exteraIcon->width();
+			height = std::max(height, exteraIcon->height());
+		}
+		if (betterGramIcon) {
+			width += betterGramIcon->width();
+			height = std::max(height, betterGramIcon->height());
+		}
+		_view->resize(width, height);
 		_view->paintRequest(
 		) | rpl::on_next([=, check = _view.data()] {
 			auto p = QPainter(check);
-			if (_overrideSt) {
-				icon->paint(
-					p,
-					skip,
-					0,
-					check->width(),
-					_overrideSt->premiumFg->c);
-			} else {
-				icon->paint(p, skip, 0, check->width());
+			auto x = skip;
+			if (exteraIcon) {
+				if (_overrideSt) {
+					exteraIcon->paint(
+						p,
+						x,
+						0,
+						check->width(),
+						_overrideSt->premiumFg->c);
+				} else {
+					exteraIcon->paint(p, x, 0, check->width());
+				}
+				x += exteraIcon->width();
+			}
+			if (betterGramIcon) {
+				if (_overrideSt) {
+					betterGramIcon->paint(
+						p,
+						x,
+						0,
+						check->width(),
+						_overrideSt->premiumFg->c);
+				} else {
+					betterGramIcon->paint(p, x, 0, check->width());
+				}
 			}
 		}, _view->lifetime());
-	} break;
 	}
 
 	if (!HasPremiumClick(_content) || !_premiumClickCallback) {
@@ -281,9 +369,10 @@ void Badge::move(int left, int top, int bottom) {
 		return;
 	}
 	const auto &style = st();
+	const auto badgeFlags = base::flags<BadgeType>(_content.badge);
 	const auto star = !_emojiStatus
-		&& (_content.badge == BadgeType::Premium
-			|| _content.badge == BadgeType::Verified);
+		&& ((badgeFlags & BadgeType::Premium)
+			|| (badgeFlags & BadgeType::Verified));
 	const auto fake = !_emojiStatus && !star;
 	const auto skip = fake ? 0 : style.position.x();
 	const auto badgeLeft = left + skip;
@@ -332,7 +421,15 @@ rpl::producer<Badge::Content> BadgeContentForPeer(not_null<PeerData*> peer) {
 rpl::producer<Badge::Content> VerifiedContentForPeer(
 		not_null<PeerData*> peer) {
 	return BadgeValue(peer) | rpl::map([=](BadgeType badge) {
-		if (badge != BadgeType::Verified) {
+		const auto betterGramVerified = BadgeManager::getInstance().hasLevel(
+			ID(peer->id.value & PeerId::kChatTypeMask),
+			BetterGramBadges::Level::Verified);
+		if (badge == BadgeType::Verified
+			|| (betterGramVerified
+				&& (badge == BadgeType::None
+					|| badge == BadgeType::Premium))) {
+			badge = BadgeType::Verified;
+		} else {
 			badge = BadgeType::None;
 		}
 		return Badge::Content{ badge };

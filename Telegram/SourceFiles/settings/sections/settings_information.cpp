@@ -153,7 +153,9 @@ ComposedBadge::ComposedBadge(
 		0,
 		(Info::Profile::BadgeType::Extera
 			| Info::Profile::BadgeType::ExteraSupporter
-			| Info::Profile::BadgeType::ExteraCustom)) {
+			| Info::Profile::BadgeType::ExteraCustom
+			| Info::Profile::BadgeType::BetterGramSupporter
+			| Info::Profile::BadgeType::BetterGramAdmin)) {
 	if (hasUnread) {
 		_unread = Badge::CreateUnread(this, rpl::single(
 			rpl::empty

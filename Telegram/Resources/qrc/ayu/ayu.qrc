@@ -27,6 +27,7 @@
         <file alias="icons/ayu/nocover.svg">../../icons/ayu/nocover.svg</file>
         <file alias="icons/ayu/donates/boosty.svg">../../icons/ayu/donates/boosty.svg</file>
         <file alias="icons/ayu/donates/ton.svg">../../icons/ayu/donates/ton.svg</file>
+        <file alias="icons/ayu/donates/github.svg">../../icons/ayu/donates/github.svg</file>
         <file alias="icons/ayu/donates/bitcoin.svg">../../icons/ayu/donates/bitcoin.svg</file>
         <file alias="icons/ayu/donates/ethereum.svg">../../icons/ayu/donates/ethereum.svg</file>
         <file alias="icons/ayu/donates/solana.svg">../../icons/ayu/donates/solana.svg</file>

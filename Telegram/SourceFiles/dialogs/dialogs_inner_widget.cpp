@@ -2278,6 +2278,14 @@ void InnerWidget::paintPeerSearchResult(
 			st::dialogsExteraSupporterIcon,
 			context.active,
 			context.selected),
+		.bettergramSupporter = &ThreeStateIcon(
+			st::dialogsBetterGramSupporterIcon,
+			context.active,
+			context.selected),
+		.bettergramAdmin = &ThreeStateIcon(
+			st::dialogsBetterGramAdminIcon,
+			context.active,
+			context.selected),
 		.premium = &ThreeStateIcon(
 			st::dialogsPremiumIcon,
 			context.active,

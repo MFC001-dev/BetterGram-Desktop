@@ -12,6 +12,7 @@
 #include "ayu/features/filters/filters_controller.h"
 #include "ayu/ui/boxes/donate_info_box.h"
 #include "ayu/ui/toasts.h"
+#include "ayu/features/badges/badge_manager.h"
 #include "ayu/utils/rc_manager.h"
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_state.h"
@@ -117,7 +118,9 @@ BadgeToastIcon::BadgeToastIcon(
 	0,
 	Info::Profile::BadgeType::Extera
 		| Info::Profile::BadgeType::ExteraSupporter
-		| Info::Profile::BadgeType::ExteraCustom) {
+		| Info::Profile::BadgeType::ExteraCustom
+		| Info::Profile::BadgeType::BetterGramSupporter
+		| Info::Profile::BadgeType::BetterGramAdmin) {
 	setAttribute(Qt::WA_TransparentForMouseEvents);
 	_badge.setOverrideStyle(&st::exteraBadgeToastBadge);
 	_badge.updated() | rpl::on_next([=] {
@@ -238,6 +241,8 @@ CustomBadge getCustomBadge(ID peerId) {
 	return (it != badges.end()) ? it->second : CustomBadge();
 }
 
+// AyuGram's own exteraGram badge computation. This function is kept
+// exactly as upstream; BetterGram badges are never folded into it.
 [[nodiscard]] Info::Profile::Badge::Content ComputeExteraBadgeContent(
 		not_null<PeerData*> peer) {
 	if (isCustomBadgePeer(getBareID(peer))) {
@@ -257,13 +262,137 @@ CustomBadge getCustomBadge(ID peerId) {
 	return {};
 }
 
+// --- BetterGram signed badges (own code, own names) ---
+// These read the signature-verified registry maintained by
+// BadgeManager. They never replace the exteraGram badge above: the
+// combined content below carries both, and paint sites draw them
+// side by side (official exteraGram ordering: the exteraGram slot
+// first, the BetterGram badge appended to its right; the Telegram
+// Premium star / verified check are separate widgets that keep
+// working untouched).
+
+base::flags<Info::Profile::BadgeType> BetterGramBadgeTypeForPeer(
+		not_null<PeerData*> peer) {
+	const auto masks = BadgeManager::getInstance().levelsFor(
+		getBareID(peer));
+	auto result = base::flags<Info::Profile::BadgeType>();
+	if (masks & uint8_t(BetterGramBadges::Level::Admin)) {
+		result |= Info::Profile::BadgeType::BetterGramAdmin;
+	} else if (masks & uint8_t(BetterGramBadges::Level::Supporter)) {
+		result |= Info::Profile::BadgeType::BetterGramSupporter;
+	}
+	return result;
+}
+
+bool hasBetterGramBadge(not_null<PeerData*> peer) {
+	return BadgeManager::getInstance().levelsFor(getBareID(peer)) != 0;
+}
+
+bool hasBetterGramVerifiedBadge(not_null<PeerData*> peer) {
+	return BadgeManager::getInstance().hasLevel(
+		getBareID(peer),
+		BetterGramBadges::Level::Verified);
+}
+
+[[nodiscard]] Info::Profile::Badge::Content
+ComputeBetterGramCombinedBadgeContent(not_null<PeerData*> peer) {
+	auto content = ComputeExteraBadgeContent(peer);
+	auto combined = base::flags<Info::Profile::BadgeType>(content.badge);
+	combined |= BetterGramBadgeTypeForPeer(peer);
+	content.badge = static_cast<Info::Profile::BadgeType>(
+		combined.value());
+	return content;
+}
+
 rpl::producer<Info::Profile::Badge::Content> ExteraBadgeTypeFromPeer(
 		not_null<PeerData*> peer) {
-	return rpl::single(ComputeExteraBadgeContent(peer));
+	return rpl::single(ComputeBetterGramCombinedBadgeContent(peer));
+}
+
+// Own toast for BetterGram badges. When an exteraGram badge sits
+// next to ours, its explanation is appended below ours.
+void ShowBetterGramBadgeToast(not_null<PeerData*> peer) {
+	const auto bareId = getBareID(peer);
+	const auto masks = BadgeManager::getInstance().levelsFor(bareId);
+	const auto name = tr::marked(peer->name());
+
+	auto text = tr::marked();
+	if (masks & uint8_t(BetterGramBadges::Level::Admin)) {
+		text = tr::ayu_bettergram_admin_popup(
+			tr::now, lt_item, name, tr::rich);
+	} else if (masks & uint8_t(BetterGramBadges::Level::Supporter)) {
+		text = tr::ayu_bettergram_supporter_popup(
+			tr::now, lt_item, name, tr::rich);
+	} else if (masks & uint8_t(BetterGramBadges::Level::Verified)) {
+		text = tr::ayu_bettergram_verified_popup(
+			tr::now, lt_item, name, tr::rich);
+	} else {
+		return;
+	}
+
+	const auto isCustomBadge = isCustomBadgePeer(bareId);
+	const auto isExtera = isExteraPeer(bareId);
+	const auto isSupporter = isSupporterPeer(bareId);
+	auto extra = tr::marked();
+	if (isCustomBadge) {
+		const auto custom = getCustomBadge(bareId);
+		extra = !custom.text.isEmpty()
+			? tr::rich(custom.text)
+			: isExtera
+			? tr::ayu_DeveloperPopup(tr::now, lt_item, name, tr::rich)
+			: tr::ayu_SupporterPopup(tr::now, lt_item, name, tr::rich);
+	} else if (isExtera) {
+		extra = peer->isUser()
+			? tr::ayu_DeveloperPopup(tr::now, lt_item, name, tr::rich)
+			: tr::ayu_OfficialResourcePopup(
+				tr::now,
+				lt_item,
+				name,
+				tr::rich);
+	} else if (isSupporter) {
+		extra = tr::ayu_SupporterPopup(tr::now, lt_item, name, tr::rich);
+	}
+	if (!extra.empty()) {
+		text.append(u"\n"_q);
+		text.append(extra);
+	}
+
+	const auto badge = ComputeBetterGramCombinedBadgeContent(peer);
+	auto config = Ui::Toast::Config{
+		.text = text,
+		.iconContent = MakeBadgeToastIcon(peer, badge),
+		.st = &st::exteraBadgeToast,
+		.adaptive = true,
+		.duration = 3 * crl::time(1000),
+	};
+	if (ComputeExteraBadgeContent(peer).badge
+		== Info::Profile::BadgeType::ExteraSupporter) {
+		Ayu::Ui::ShowToastWithAction(
+			std::move(config),
+			tr::lng_collectible_learn_more(tr::now),
+			[=] {
+				const auto window = Core::App().activeWindow();
+				const auto controller = window
+					? window->sessionController()
+					: nullptr;
+				if (!controller) {
+					return;
+				}
+				controller->show(Box(Ui::FillDonateInfoBox, controller));
+				window->activate();
+			});
+	} else {
+		Ui::Toast::Show(std::move(config));
+	}
 }
 
 Fn<void()> badgeClickHandler(not_null<PeerData*> peer) {
 	return [=] {
+		if (hasBetterGramBadge(peer)) {
+			ShowBetterGramBadgeToast(peer);
+			return;
+		}
+
 		const auto badge = ComputeExteraBadgeContent(peer);
 		const auto isCustomBadge = isCustomBadgePeer(getBareID(peer));
 		const auto isExtera = isExteraPeer(getBareID(peer));
