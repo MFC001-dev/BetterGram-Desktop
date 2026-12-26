@@ -4,6 +4,10 @@
 #include "core/application.h"
 #include "data/data_document.h"
 #include "data/data_media_types.h"
+#include "api/api_common.h"
+#include "apiwrap.h"
+#include "data/data_peer_id.h"
+#include "data/data_session.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "main/main_account.h"
@@ -173,6 +177,62 @@ void Run(
 	});
 	process->start(Folder() + u"python/python.exe"_q,
 		{ u"-I"_q, u"-S"_q, Folder() + u"host.py"_q });
+}
+
+PeerData *ResolveActionPeer(
+		not_null<Main::Session*> session,
+		qint64 chatId) {
+	if (chatId == 0) {
+		return nullptr;
+	}
+	if (chatId > 0) {
+		const auto raw = uint64(chatId);
+		if (const auto peer = session->data().peerLoaded(PeerId(raw))) {
+			return peer;
+		}
+		if (const auto peer = session->data().peerLoaded(
+				peerFromUser(UserId(raw)))) {
+			return peer;
+		}
+		if (const auto peer = session->data().peerLoaded(
+				peerFromChannel(ChannelId(raw)))) {
+			return peer;
+		}
+	} else if (const auto peer = session->data().peerLoaded(
+			peerFromChat(ChatId(uint64(-chatId))))) {
+		return peer;
+	}
+	return nullptr;
+}
+
+// Executes client() actions recorded by the Python host (e.g.
+// send_message from a plugin receive hook). Only plain-text sends to
+// already-known peers are honored, capped at ten per operation.
+void ExecuteActions(
+		not_null<Main::Session*> session,
+		const QJsonArray &actions) {
+	const auto limit = std::min(actions.size(), 10);
+	for (auto i = 0; i != limit; ++i) {
+		const auto action = actions.at(i).toObject();
+		const auto method = action.value(u"method"_q).toString();
+		if (method != u"send_message"_q && method != u"send_text"_q) {
+			continue;
+		}
+		const auto text = action.value(u"text"_q).toString();
+		if (text.trimmed().isEmpty() || text.size() > 65536) {
+			continue;
+		}
+		const auto peer = ResolveActionPeer(
+			session,
+			action.value(u"chat_id"_q).toInteger());
+		if (!peer) {
+			continue;
+		}
+		auto message = ApiWrap::MessageToSend(
+			Api::SendAction(session->data().history(peer)));
+		message.textWithTags = { text, TextWithTags::Tags() };
+		session->api().sendMessage(std::move(message));
+	}
 }
 
 } // namespace
@@ -505,6 +565,9 @@ void NotifyIncoming(
 				state->plugins.replace(i, spec);
 			}
 		}
+		if (result.value(u"status"_q).toString() == u"ok"_q) {
+			ExecuteActions(session, result.value(u"actions"_q).toArray());
+		}
 	});
 }
 
@@ -544,6 +607,9 @@ void Filter(
 			auto spec = state->plugins.at(i).toObject();
 			spec.insert(u"settings"_q, settings.at(i).toObject());
 			state->plugins.replace(i, spec);
+		}
+		if (status == u"ok"_q) {
+			ExecuteActions(session, result.value(u"actions"_q).toArray());
 		}
 		if (status == u"cancel"_q) {
 			done({}, u"Плагин отменил отправку."_q);
