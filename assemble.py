@@ -24,8 +24,8 @@ UPDATES = [
      '1e08d6068937212e8ee32b4155333a320551de15'),
     ('bettergram.patch.gz', '74071f34e7ac7bcee4dda6e9d1ab4a3d2557baeedba786f96256fdb2f625090d',
      '3869e11fcc1160bc9f5029a05959e25d11226481'),
-    ('features.patch.gz', '7b41a1044cd7fd87dad79738018787de73b2ce71bf4ee17eef84e8c6c558e741',
-     '28410badd14c1a0fc7370a345628d92380f3737d'),
+    ('features.patch.gz', '6fb933e4cd19eb43b6a19d4bf0c6d17bfda4cb0b58b9d504ee0e8556ca6b3be5',
+     '43b3ac0583ba659660994ed0d3ffb65d60d37f52'),
 ]
 BASE_BRANCH = 'telegram-7.5.4'
 PORT_BRANCH = 'desktop'
