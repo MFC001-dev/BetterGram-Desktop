@@ -211,7 +211,7 @@ PeerData *ResolveActionPeer(
 void ExecuteActions(
 		not_null<Main::Session*> session,
 		const QJsonArray &actions) {
-	const auto limit = std::min(actions.size(), 10);
+	const auto limit = std::min<qsizetype>(actions.size(), 10);
 	for (auto i = 0; i != limit; ++i) {
 		const auto action = actions.at(i).toObject();
 		const auto method = action.value(u"method"_q).toString();

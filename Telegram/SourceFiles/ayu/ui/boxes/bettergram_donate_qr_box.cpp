@@ -164,7 +164,7 @@ void FillBetterGramDonateQrBox(
 				box->verticalLayout(),
 				tr::ayu_bettergram_donate_comment_hint(
 					lt_id,
-					commentId),
+					rpl::single(commentId)),
 				st::defaultFlatLabel),
 			st::boxRowPadding);
 		hint->setSelectable(true);

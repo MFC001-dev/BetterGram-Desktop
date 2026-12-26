@@ -17,7 +17,9 @@
 #include "ayu/ayu_settings.h"
 #include "boxes/abstract_box.h"
 #include "core/application.h"
+#include "data/data_user.h"
 #include "lang/lang_text_entity.h"
+#include "main/main_session.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/confirm_box.h"
@@ -389,7 +391,7 @@ void BuildDonations(SectionBuilder &builder) {
 				container,
 				tr::ayu_bettergram_donate_comment_hint(
 					lt_id,
-					ownId));
+					rpl::single(ownId)));
 		}, [&](const SearchContext &sctx) {
 			sctx.entries->push_back({
 				.id = u"ayu/donate"_q,
