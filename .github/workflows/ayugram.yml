@@ -86,8 +86,14 @@ jobs:
         run: |
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runners only' }
           Remove-Item 'C:\Android\android-sdk','C:\ghcup','C:\vcpkg','C:\Program Files\LLVM','C:\Miniconda','C:\hostedtoolcache\windows\Go*','C:\hostedtoolcache\windows\PyPy*','C:\hostedtoolcache\windows\Ruby*','C:\hostedtoolcache\windows\Java_*' -Recurse -Force -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Path "$env:USERPROFILE\TBuild\Libraries\win64" -Force
-          New-Item -ItemType Junction -Path TBuild -Target "$env:USERPROFILE\TBuild"
+          # Keep the physical build root short (C:\b): with the ccache launcher the
+          # longest MSVC object path (kimageformats scanlineconverter.cpp.obj) reached
+          # 238 chars from %USERPROFILE%\TBuild and cl failed with C1083 (MAX_PATH).
+          # The %USERPROFILE%\TBuild junction below keeps absolute paths baked into
+          # the restored dependency cache resolving to the same directory.
+          New-Item -ItemType Directory -Path "C:\b\Libraries\win64" -Force
+          New-Item -ItemType Junction -Path TBuild -Target "C:\b"
+          New-Item -ItemType Junction -Path "$env:USERPROFILE\TBuild" -Target "C:\b"
           git config --global core.longpaths true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
