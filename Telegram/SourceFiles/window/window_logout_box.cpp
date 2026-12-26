@@ -1,6 +1,7 @@
 #include "window/window_logout_box.h"
 
 #include "core/application.h"
+#include "data/data_user.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_domain.h"
@@ -166,14 +167,14 @@ void ShowLogoutOptions(
 				st::menuIconShowAll,
 				[=] {
 					if (const auto actual = weakAccount.get()) {
-						Core::App().showAccount(actual);
+						window->showAccount(actual);
 					}
 				});
 		}
 		addRow(
 			tr::ayu_LogoutOtherAccounts(),
 			tr::ayu_LogoutOtherAccountsAbout(),
-			st::menuIconClearAttention,
+			st::logoutIconClearCache,
 			[=] {
 				window->show(Ui::MakeConfirmBox({
 					.text = tr::ayu_LogoutOtherAccounts(tr::now),
@@ -200,7 +201,7 @@ void ShowLogoutOptions(
 		addRow(
 			tr::ayu_LogoutAllAccounts(),
 			tr::ayu_LogoutAllAccountsAbout(),
-			st::menuIconClearAttention,
+			st::logoutIconClearCache,
 			[=] { ShowConfirmation(window, nullptr, box.get()); });
 
 		box->addButton(
