@@ -129,7 +129,7 @@ jobs:
           echo "$DIGEST  libraries.sha256" | sha256sum -c -
           find Libraries/win64 -type f \( -iname '*.lib' -o -iname '*.a' -o -iname '*.dll' \) -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > actual.sha256
           cmp libraries.sha256 actual.sha256
-          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//; /CMAKE_${lang}_FLAGS_DEBUG_INIT/s|/Ob0 /Od|/O2 /Ob2|; /CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_RTC1_local}//; /CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Ob0}/${_Ob2}/; /CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Od}/${_O2}/; /CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_RTC1}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
       - name: Prepare the pinned Python runtime and exercise both example plugins
         shell: pwsh
         working-directory: TBuild/td/desktop-plugins
@@ -170,7 +170,7 @@ jobs:
           if ($env:TELEGRAM_API_HASH -cnotmatch '\A[0-9a-fA-F]{32}\z') {
             throw 'Set TELEGRAM_API_HASH to a 32-digit hexadecimal value'
           }
-          python Telegram/configure.py -G "Ninja Multi-Config" -D TDESKTOP_API_TEST:BOOL=OFF -D "TDESKTOP_API_ID:STRING=$env:TELEGRAM_API_ID" -D "TDESKTOP_API_HASH:STRING=$env:TELEGRAM_API_HASH" -D CMAKE_CONFIGURATION_TYPES=Debug -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D CMAKE_C_COMPILER_LAUNCHER=ccache -D CMAKE_CXX_COMPILER_LAUNCHER=ccache
+          python Telegram/configure.py -G "Ninja Multi-Config" -D TDESKTOP_API_TEST:BOOL=OFF -D "TDESKTOP_API_ID:STRING=$env:TELEGRAM_API_ID" -D "TDESKTOP_API_HASH:STRING=$env:TELEGRAM_API_HASH" -D CMAKE_CONFIGURATION_TYPES=Debug -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -D CMAKE_C_FLAGS_DEBUG=/Ox -D CMAKE_CXX_FLAGS_DEBUG=/Ox -D DESKTOP_APP_ENABLE_LTO=OFF -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D CMAKE_C_COMPILER_LAUNCHER=ccache -D CMAKE_CXX_COMPILER_LAUNCHER=ccache
           if ($LASTEXITCODE) { throw 'BetterGram configuration failed' }
           $cache = Get-Content out/CMakeCache.txt
           if ($cache -cnotcontains 'TDESKTOP_API_TEST:BOOL=OFF' -or
