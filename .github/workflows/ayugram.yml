@@ -149,16 +149,20 @@ jobs:
       - name: Compile BetterGram with private Telegram API credentials
         id: compile
         shell: pwsh
-        working-directory: TBuild/td
+        # Physical path, not the TBuild junction: cl resolves the relative /Fo
+        # against the process cwd, and via the workspace junction that cwd is
+        # D:\a\BetterGram-Desktop\BetterGram-Desktop\TBuild\td\out, making the
+        # longest object path (kimageformats scanlineconverter.cpp.obj) 260
+        # chars -> C1083 "Cannot open compiler generated file: ''".
+        working-directory: C:\b\td
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: |
           $ErrorActionPreference = 'Stop'
-          # No ccache launcher: with ccache, cl fails on kimageformats
-          # scanlineconverter.cpp.obj with C1083 (empty compiler generated
-          # file) on cache miss, in two consecutive runs. Revisit ccache
-          # later with that single target excluded from the launcher.
+          # ccache launcher stays removed for now (it was not the cause of the
+          # C1083 failures; the junction cwd above was). Restore it after a
+          # green build to change one variable at a time.
           if ($env:TELEGRAM_API_ID -cnotmatch '\A[1-9][0-9]{0,9}\z' -or [long]$env:TELEGRAM_API_ID -gt 2147483647 -or $env:TELEGRAM_API_ID -eq '17349') {
             throw 'Set TELEGRAM_API_ID to a valid personal application ID'
           }
