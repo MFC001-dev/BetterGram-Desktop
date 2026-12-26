@@ -29,6 +29,12 @@ UPDATES = [
 ]
 BASE_BRANCH = 'telegram-7.5.4'
 PORT_BRANCH = 'desktop'
+# Final trees already published on PORT_BRANCH by earlier pins of the last
+# patch. A verified snapshot may fast-forward from any chain tree or one of
+# these retired final trees to the current final tree; anything else is
+# rejected as unrelated. Add the previous final tree here whenever the
+# last patch pin changes after its tree was published.
+RETIRED_FINAL_TREES = ('28410badd14c1a0fc7370a345628d92380f3737d',)
 
 
 def git(*args, data=None, env=None):
@@ -104,7 +110,8 @@ def publish(base, port):
             if original == target:
                 return existing
             if (name != PORT_BRANCH or target != UPDATES[-1][2]
-                    or original not in [PORT_TREE, *(item[2] for item in UPDATES[:-1])]):
+                    or original not in [PORT_TREE, *(item[2] for item in UPDATES[:-1]),
+                                        *RETIRED_FINAL_TREES]):
                 raise SystemExit(f'{name} has unrelated changes. No overwrite.')
             # Only fast-forward a verified snapshot. Keep its own workflows
             # byte-for-byte, even after the workflow on main has changed.
