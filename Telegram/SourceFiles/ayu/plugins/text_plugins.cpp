@@ -4,6 +4,7 @@
 #include "core/application.h"
 #include "data/data_document.h"
 #include "data/data_media_types.h"
+#include "history/history.h"
 #include "history/history_item.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
@@ -296,13 +297,13 @@ void Manage(not_null<Main::Session*> session) {
 			for (const auto &[key, editor] : editors) {
 				const auto text = editor->text().trimmed();
 				auto ok = true;
-				if (kinds[key] == u"int"_q) {
+				if (kinds.at(key) == u"int"_q) {
 					ok = false;
 					const auto number = text.toLongLong(&ok);
 					if (ok) {
 						updated.insert(key, number);
 					}
-				} else if (kinds[key] == u"float"_q) {
+				} else if (kinds.at(key) == u"float"_q) {
 					ok = false;
 					const auto number = text.toDouble(&ok);
 					if (ok) {
@@ -317,8 +318,9 @@ void Manage(not_null<Main::Session*> session) {
 					return;
 				}
 			}
-			spec.insert(u"settings"_q, updated);
-			state->plugins.replace(index, spec);
+			auto updatedSpec = spec;
+			updatedSpec.insert(u"settings"_q, updated);
+			state->plugins.replace(index, updatedSpec);
 			++state->revision;
 			refresh();
 			settingsDialog->close();
@@ -369,7 +371,7 @@ void Manage(not_null<Main::Session*> session) {
 			const auto match = QRegularExpression(
 				u"__permissions__\\s*=\\s*\\[([^\\]]*)\\]"_q).match(source);
 			if (match.hasMatch()) {
-				const auto items = QRegularExpression(
+				auto items = QRegularExpression(
 					u"'([^']+)'|\"([^\"]+)\""_q).globalMatch(match.captured(1));
 				while (items.hasNext()) {
 					const auto item = items.next();
