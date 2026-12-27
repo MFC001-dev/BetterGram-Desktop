@@ -136,16 +136,6 @@ jobs:
           find Libraries/win64 -type f \( -iname '*.lib' -o -iname '*.a' -o -iname '*.dll' \) -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > actual.sha256
           cmp libraries.sha256 actual.sha256
           sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//; /CMAKE_${lang}_FLAGS_DEBUG_INIT/s|/Ob0 /Od|/O2 /Ob2|; /CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_RTC1_local}//; /CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Ob0}/${_Ob2}/; /CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Od}/${_O2}/; /CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_RTC1}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
-      - name: Prepare the pinned Python runtime and exercise both example plugins
-        shell: pwsh
-        working-directory: TBuild/td/desktop-plugins
-        run: |
-          $archive = "$env:RUNNER_TEMP\python-embed.zip"
-          Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip" -OutFile $archive
-          if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne '52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964') { throw "Unexpected Python runtime" }
-          Expand-Archive -LiteralPath $archive -DestinationPath python
-          .\python\python.exe -I -S test_host.py
-          if ($LASTEXITCODE) { throw "Plugin tests failed" }
       - name: Compile BetterGram with private Telegram API credentials
         id: compile
         shell: pwsh
@@ -211,22 +201,20 @@ jobs:
           cp td/LICENSE td/LEGAL ../result/
           cmp td/cmake/win_directx_helper/modules/x64/d3d/d3dcompiler_47.dll ../result/modules/x64/d3d/d3dcompiler_47.dll
           cp libraries.sha256 td/out/Debug/BetterGram.exe ../result/
-          cp -r td/desktop-plugins ../result/
           git -C td submodule status --recursive > ../result/submodules.txt
           cd ../result
           printf '%s\n%s\n' "$REVISION" "$KEY" > source.txt
           test -s modules/x64/TelegramWidgetHelper.exe
           test -s modules/x64/d3d/d3dcompiler_47.dll
-          test -s desktop-plugins/python/python.exe
           sha256sum BetterGram.exe libraries.sha256 source.txt submodules.txt LICENSE LEGAL > SHA256SUMS
-          find desktop-plugins modules -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >> SHA256SUMS
+          find modules -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >> SHA256SUMS
           sha256sum --quiet -c SHA256SUMS
           echo "Verified $(wc -l < libraries.sha256) libraries and $(wc -l < SHA256SUMS) artifact files." >> "$GITHUB_STEP_SUMMARY"
-      - name: Check x64 executable headers and run plugin tests from the package
+      - name: Check packaged x64 executable headers
         shell: pwsh
         working-directory: result
         run: |
-          foreach ($file in 'BetterGram.exe','modules/x64/TelegramWidgetHelper.exe','modules/x64/d3d/d3dcompiler_47.dll','desktop-plugins/python/python.exe') {
+          foreach ($file in 'BetterGram.exe','modules/x64/TelegramWidgetHelper.exe','modules/x64/d3d/d3dcompiler_47.dll') {
             $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead((Resolve-Path $file).Path))
             try {
               if ($reader.ReadUInt16() -ne 0x5a4d) { throw "Missing MZ header in $file" }
@@ -235,8 +223,6 @@ jobs:
               if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) { throw "Invalid x64 PE in $file" }
             } finally { $reader.Dispose() }
           }
-          .\desktop-plugins\python\python.exe -I -S .\desktop-plugins\test_host.py
-          if ($LASTEXITCODE) { throw "Packaged plugin runtime failed" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: BetterGram-7.5.4-x64-debug
@@ -252,7 +238,6 @@ jobs:
             TBuild/td/out/Debug/BetterGram.exe
             TBuild/td/out/Debug/modules/x64/TelegramWidgetHelper.exe
             TBuild/td/out/Debug/modules/x64/d3d/d3dcompiler_47.dll
-            TBuild/td/desktop-plugins/
             TBuild/td/LICENSE
             TBuild/td/LEGAL
             TBuild/libraries.sha256
@@ -285,10 +270,6 @@ jobs:
             test -s BetterGram.exe
             test -s modules/x64/TelegramWidgetHelper.exe
             test -s modules/x64/d3d/d3dcompiler_47.dll
-            test -s desktop-plugins/python/python.exe
-            test -s desktop-plugins/host.py
-            test -s desktop-plugins/examples/upper.plugin
-            test -s desktop-plugins/examples/draft.plugin
             test ! -d tdata
             test -z "$(find . -type l -print -quit)"
           )
@@ -301,31 +282,30 @@ jobs:
             test -s modules/licenses/LICENSE
             test -s modules/licenses/LEGAL
             # Windows sha256sum writes "<hash> *<name>" (binary marker), Linux "<hash>  <name>".
-            grep -E '^[0-9a-f]{64} +\*?(BetterGram[.]exe$|modules/|desktop-plugins/)' SHA256SUMS > ../portable.sha256 || { echo "::error::No SHA256SUMS lines matched the portable pattern"; exit 1; }
+            grep -E '^[0-9a-f]{64} +\*?(BetterGram[.]exe$|modules/)' SHA256SUMS > ../portable.sha256 || { echo "::error::No SHA256SUMS lines matched the portable pattern"; exit 1; }
             sha256sum modules/licenses/LICENSE modules/licenses/LEGAL >> ../portable.sha256
-            zip -q -r "../$archive" BetterGram.exe modules desktop-plugins
+            zip -q -r "../$archive" BetterGram.exe modules
           )
           unzip -tq "$archive"
           unzip -q "$archive" -d check
           (
             cd check
-            test "$(find . -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)" = "$(printf '%s\n' BetterGram.exe desktop-plugins modules)"
-            test -f BetterGram.exe && test -d modules && test -d desktop-plugins
+            test "$(find . -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)" = "$(printf '%s\n' BetterGram.exe modules)"
+            test -f BetterGram.exe && test -d modules
             sha256sum --quiet -c ../portable.sha256
             test "$(find . -type f | wc -l)" -eq "$(wc -l < ../portable.sha256)"
           )
-          echo 'ZIP root verified — BetterGram.exe, desktop-plugins/, modules/.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'ZIP root verified — BetterGram.exe и modules/.' >> "$GITHUB_STEP_SUMMARY"
           hash=$(sha256sum "$archive" | cut -d' ' -f1)
           cat > notes.md <<EOF
           **Windows x64 · Debug · тестовая сборка без цифровой подписи и автообновления.**
 
-          Распакуйте ZIP целиком в отдельную папку. Запустите BetterGram.exe. Сохраните рядом папки modules и desktop-plugins. Для проверки используйте отдельный профиль. В EXE встроены параметры личного приложения Telegram. Не распространяйте архив.
+          Распакуйте ZIP целиком в отдельную папку. Запустите BetterGram.exe. Сохраните рядом папку modules. Для проверки используйте отдельный профиль. В EXE встроены параметры личного приложения Telegram. Не распространяйте архив.
 
           Основа — Telegram Desktop 7.5.4 и код AyuGram Desktop 7.5.1. Снят локальный лимит аккаунтов. Серверные правила Telegram остаются в силе.
 
           Записи удалённых сообщений объединены в транзакции до 64 строк. Кэш отрицательных результатов фильтров ограничен 8192 записями.
 
-          В настройках BetterGram откройте «Плагины exteraGram». Поддерживаются Python-плагины для исходящего текста основного чата без Java и Android API. Примеры upper.plugin и draft.plugin находятся в desktop-plugins/examples. Загружайте только проверенный код. Плагины выполняются с правами пользователя Windows и могут читать исходящий текст.
 
           SHA-256 ZIP — $hash
 
