@@ -40,7 +40,8 @@ using namespace sqlite_orm;
 using StorageTest::storage;
 using StorageTest::databaseMutex;
 namespace AyuDatabase {
-""" + section(db, 'void addDeletedMessage(', 'std::vector<DeletedMessage> getDeletedMessages(') + """
+using namespace sqlite_orm;
+""" + section(db, 'void addDeletedMessage(', 'std::vector<DeletedMessage> getDeletedMessages(') + section(db, 'void removeDeletedMessages(', 'void clearDeletedMessages(') + """
 }
 bool SaveDeletedMessage(HistoryItem *item) {
     if (!MarkDeletedForStorage(item)) return false;
@@ -77,6 +78,29 @@ int main() {
             << std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count()
             << " ms" << std::endl;
     }
+    std::vector<ID> ids;
+    for (ID i = 1; i <= 700; ++i) ids.push_back(i);
+    for (auto [user, dialog] : {std::pair{0, 1}, std::pair{1, 0}}) {
+        DeletedMessage unrelated{};
+        unrelated.userId = user;
+        unrelated.dialogId = dialog;
+        unrelated.messageId = ids.front();
+        unrelated.text = "other archive";
+        AyuDatabase::addDeletedMessage(unrelated);
+    }
+    const auto deleteStart = std::chrono::steady_clock::now();
+    AyuDatabase::removeDeletedMessages(0, 0, ids);
+    assert(storage.count<DeletedMessage>() == 326);
+    const auto remaining = storage.get_all<DeletedMessage>(
+        where(column<DeletedMessage>(&DeletedMessage::messageId) <= 700));
+    assert(remaining.size() == 2);
+    for (const auto &row : remaining) assert(row.userId || row.dialogId);
+    AyuDatabase::removeDeletedMessages(0, 0, {});
+    assert(storage.count<DeletedMessage>() == 326);
+    std::cout << "PASS: removed 700 archived messages in "
+        << std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - deleteStart).count()
+        << " ms, other accounts and chats preserved" << std::endl;
     storage.remove_all<DeletedMessage>();
     HistoryItem empty{0,true}, skip{1,false}, saved{2,true};
     std::vector<HistoryItem*> mixed{&skip,&empty,&saved};
