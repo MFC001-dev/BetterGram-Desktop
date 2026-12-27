@@ -1012,6 +1012,7 @@ void Histories::deleteMessages(const MessageIdsList &ids, bool revoke) {
 	auto remove = std::vector<not_null<HistoryItem*>>();
 	remove.reserve(ids.size());
 	base::flat_map<not_null<History*>, QVector<MTPint>> idsByPeer;
+	base::flat_map<not_null<PeerData*>, std::vector<ID>> archivedIdsByPeer;
 	base::flat_map<not_null<PeerData*>, QVector<MTPint>> scheduledIdsByPeer;
 	base::flat_map<BusinessShortcutId, QVector<MTPint>> quickIdsByShortcut;
 	base::flat_set<not_null<DocumentData*>> savedMusic;
@@ -1056,7 +1057,7 @@ void Histories::deleteMessages(const MessageIdsList &ids, bool revoke) {
 			}
 			remove.push_back(item);
 			if (item->isDeleted()) {
-				AyuMessages::removeDeletedMessage(item);
+				archivedIdsByPeer[history->peer].push_back(item->id.bare);
 			} else if (item->isRegular()) {
 				history->rememberDeletedMessage(itemId.msg);
 				idsByPeer[history].push_back(MTP_int(itemId.msg));
@@ -1064,6 +1065,9 @@ void Histories::deleteMessages(const MessageIdsList &ids, bool revoke) {
 		}
 	}
 
+	for (const auto &[peer, archivedIds] : archivedIdsByPeer) {
+		AyuMessages::removeDeletedMessages(peer, archivedIds);
+	}
 	for (const auto &[history, ids] : idsByPeer) {
 		history->owner().histories().deleteMessages(history, ids, revoke);
 	}

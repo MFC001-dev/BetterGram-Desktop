@@ -9,7 +9,6 @@
 #include "lang_auto.h"
 #include "api/api_news_feed.h"
 #include "ayu/ui/boxes/font_selector.h"
-#include "ayu/ui/components/avatar_corners_preview.h"
 #include "ayu/ui/components/icon_picker.h"
 #include "ayu/ui/settings/ayu_builder.h"
 #include "ayu/ui/settings/settings_ayu_utils.h"
@@ -29,7 +28,6 @@
 
 #include "styles/style_ayu_icons.h"
 #include "styles/style_ayu_styles.h"
-#include "styles/style_dialogs.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
@@ -144,20 +142,6 @@ void BuildAvatarCorners(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		};
 	});
 
-	auto previewRaw = static_cast<AvatarCornersPreview*>(nullptr);
-	builder.add([&](const WidgetContext &ctx) -> SectionBuilder::WidgetToAdd {
-		auto preview = object_ptr<AvatarCornersPreview>(
-			ctx.container,
-			controller);
-		previewRaw = preview.data();
-		const auto vMargin = st::settingsButtonNoIcon.padding
-			- st::defaultDialogRow.padding;
-		return {
-			.widget = std::move(preview),
-			.margin = QMargins(0, vMargin.top(), 0, vMargin.bottom()),
-		};
-	});
-
 	ayu.addSlider({
 		.id = u"ayu/avatarCornersSlider"_q,
 		.title = rpl::single(QString()),
@@ -166,9 +150,6 @@ void BuildAvatarCorners(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		.current = settings->avatarCorners(),
 		.onChanged = [=](int val) {
 			AyuSettings::getInstance().setAvatarCorners(val);
-			if (previewRaw) {
-				previewRaw->update();
-			}
 		},
 		.onFinalChanged = [=](int val) {
 			AyuSettings::getInstance().setAvatarCorners(val);

@@ -597,12 +597,6 @@ void AyuSettings::setPersistFilterCache(bool val) {
 	save();
 }
 
-void AyuSettings::setPluginReceiveHooks(bool val) {
-	if (_pluginReceiveHooks.current() == val) return;
-	_pluginReceiveHooks = val;
-	save();
-}
-
 void AyuSettings::setDeletedAutoPurgeDays(int val) {
 	if (_deletedAutoPurgeDays.current() == val) return;
 	_deletedAutoPurgeDays = val;
@@ -1182,7 +1176,6 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"saveDeletedMessages", s._saveDeletedMessages.current()},
 		{"saveMessagesHistory", s._saveMessagesHistory.current()},
 		{"persistFilterCache", s._persistFilterCache.current()},
-		{"pluginReceiveHooks", s._pluginReceiveHooks.current()},
 		{"deletedAutoPurgeDays", s._deletedAutoPurgeDays.current()},
 		{"deletedAutoPurgeCount", s._deletedAutoPurgeCount.current()},
 		{"saveForBots", s._saveForBots.current()},
@@ -1302,7 +1295,6 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._saveDeletedMessages = ValueOr(j, "saveDeletedMessages", defaults._saveDeletedMessages.current());
 	s._saveMessagesHistory = ValueOr(j, "saveMessagesHistory", defaults._saveMessagesHistory.current());
 	s._persistFilterCache = ValueOr(j, "persistFilterCache", defaults._persistFilterCache.current());
-	s._pluginReceiveHooks = ValueOr(j, "pluginReceiveHooks", defaults._pluginReceiveHooks.current());
 	s._deletedAutoPurgeDays = ValueOr(j, "deletedAutoPurgeDays", defaults._deletedAutoPurgeDays.current());
 	s._deletedAutoPurgeCount = ValueOr(j, "deletedAutoPurgeCount", defaults._deletedAutoPurgeCount.current());
 	s._saveForBots = ValueOr(j, "saveForBots", defaults._saveForBots.current());

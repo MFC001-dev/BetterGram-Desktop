@@ -34,6 +34,11 @@ auto storage = make_storage(
 		column<DeletedMessage>(&DeletedMessage::topicId),
 		column<DeletedMessage>(&DeletedMessage::messageId)),
 	make_index(
+		"idx_deleted_message_userId_dialogId_messageId",
+		column<DeletedMessage>(&DeletedMessage::userId),
+		column<DeletedMessage>(&DeletedMessage::dialogId),
+		column<DeletedMessage>(&DeletedMessage::messageId)),
+	make_index(
 		"idx_edited_message_userId_dialogId_messageId",
 		column<EditedMessage>(&EditedMessage::userId),
 		column<EditedMessage>(&EditedMessage::dialogId),
@@ -507,18 +512,27 @@ bool hasDeletedMessages(ID userId, ID dialogId, ID topicId) {
 	}
 }
 
-void removeDeletedMessage(ID userId, ID dialogId, ID messageId) {
+void removeDeletedMessages(
+		ID userId,
+		ID dialogId,
+		const std::vector<ID> &messageIds) {
+	if (messageIds.empty()) {
+		return;
+	}
+	constexpr auto kBatchSize = size_t(256);
 	std::lock_guard lock(databaseMutex);
-	try {
-		storage.remove_all<DeletedMessage>(
-			where(
+	for (auto offset = size_t(0); offset < messageIds.size(); offset += kBatchSize) {
+		const auto count = std::min(kBatchSize, messageIds.size() - offset);
+		const auto first = messageIds.begin() + offset;
+		try {
+			storage.remove_all<DeletedMessage>(where(
 				column<DeletedMessage>(&DeletedMessage::userId) == userId
 				and column<DeletedMessage>(&DeletedMessage::dialogId) == dialogId
-				and column<DeletedMessage>(&DeletedMessage::messageId) == messageId
-			)
-		);
-	} catch (const std::exception &ex) {
-		LOG(("Failed to remove deleted message: %1").arg(ex.what()));
+				and in(column<DeletedMessage>(&DeletedMessage::messageId),
+					std::vector<ID>(first, first + count))));
+		} catch (const std::exception &ex) {
+			LOG(("Failed to remove deleted message batch: %1").arg(ex.what()));
+		}
 	}
 }
 

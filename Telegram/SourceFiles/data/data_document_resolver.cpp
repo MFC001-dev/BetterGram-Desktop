@@ -39,8 +39,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QMimeDatabase>
 
 // AyuGram includes
-#include "ayu/ui/boxes/plugin_info_box.h"
-#include <QtCore/QFile>
 
 
 namespace Data {
@@ -285,33 +283,6 @@ void ResolveDocument(
 	};
 
 	const auto media = document->createMediaView();
-	const auto openPluginInfo = [&] {
-		if (document->size >= Images::kReadBytesLimit) {
-			return false;
-		}
-		if (controller
-			&& AyuMetadata::IsPluginFile(document->filename())
-			&& !document->filepath(true).isEmpty()) {
-			const auto path = document->location(true).name();
-			auto file = QFile(path);
-			if (file.open(QIODevice::ReadOnly)) {
-				const auto data = file.readAll();
-				file.close();
-				auto metadata = AyuMetadata::ParsePlugin(
-					document->filename(),
-					data);
-				if (!metadata.id.isEmpty()
-					&& !metadata.name.isEmpty()) {
-					Ui::ShowPluginInfoBox(
-						controller,
-						path,
-						std::move(metadata));
-					return true;
-				}
-			}
-		}
-		return false;
-	};
 	const auto &location = document->location(true);
 	if (document->isTheme() && media->loaded(true)) {
 		showDocument();
@@ -337,9 +308,6 @@ void ResolveDocument(
 		}
 	} else {
 		document->saveFromDataSilent();
-		if (openPluginInfo()) {
-			return;
-		}
 		const auto image = CheckImageOpenInApp(
 			document,
 			media);

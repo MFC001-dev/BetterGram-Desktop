@@ -143,8 +143,6 @@ PRIVATE
 nice_target_link_libraries(Telegram PRIVATE tdesktop::td_mac_touchbar)
 
 set(ayugram_files
-        ayu/plugins/text_plugins.cpp
-        ayu/plugins/text_plugins.h
         ayu/ayu_worker.cpp
         ayu/ayu_worker.h
         ayu/ayu_url_handlers.cpp
@@ -232,14 +230,10 @@ set(ayugram_files
         ayu/ui/boxes/donate_qr_box.h
         ayu/ui/boxes/bettergram_donate_qr_box.cpp
         ayu/ui/boxes/bettergram_donate_qr_box.h
-        ayu/ui/boxes/plugin_info_box.cpp
-        ayu/ui/boxes/plugin_info_box.h
         ayu/ui/components/image_view.cpp
         ayu/ui/components/image_view.h
         ayu/ui/components/icon_picker.cpp
         ayu/ui/components/icon_picker.h
-        ayu/ui/components/avatar_corners_preview.cpp
-        ayu/ui/components/avatar_corners_preview.h
         ayu/ui/components/message_preview.cpp
         ayu/ui/components/message_preview.h
         ayu/ui/components/saved_music.cpp

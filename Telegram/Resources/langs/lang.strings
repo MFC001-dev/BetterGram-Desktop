@@ -9789,7 +9789,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_SpyEssentialsHeader" = "Spy essentials";
 "ayu_SaveDeletedMessages" = "Save Deleted Messages";
 "ayu_PersistFilterCache" = "Persist filter cache in database";
-"ayu_PluginReceiveHooks" = "Plugins: notify on incoming messages";
 "ayu_DeletedAutoPurgeSettings" = "Deleted messages auto-purge…";
 "ayu_PrivacyReport" = "Privacy report…";
 "ayu_ExportDeletedMenuText" = "Export deleted…";
@@ -10167,10 +10166,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_ContextCopyCallbackData" = "Copy Callback Data";
 "ayu_RepeatMessage" = "Repeat Message";
 "ayu_RegisterURLScheme" = "Register URL Scheme";
-"ayu_PluginVersion" = "Version";
-"ayu_PluginNoDescription" = "No description provided.";
-"ayu_PluginNoAuthor" = "Unknown Author";
-"ayu_PluginsNotAvailable" = "Plugins are not supported by AyuGram Desktop yet.";
 "ayu_SessionTerminated" = "Session **{item}** was terminated. You may still browse cached messages.";
 "ayu_InvalidConnectionLayerNote" = "You should re-login due to an error during the update.";
 "ayu_LocalPremiumNotice" = "You're using **local** Telegram Premium.\nIt **won't** give you any benefits.\n**Enjoy the star near your nickname!**";

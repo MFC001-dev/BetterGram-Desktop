@@ -87,10 +87,6 @@ dialogsBetterGramAdminIcon: ThreeStateIcon {
 	active: icon {{ "ayu/dialogs_bettergram_admin", dialogsVerifiedIconBgActive }};
 }
 
-ayuHistoryFileInPlugin: icon {{ "ayu/history_file_plugin", historyFileInIconFg }};
-ayuHistoryFileInPluginSelected: icon {{ "ayu/history_file_plugin", historyFileInIconFgSelected }};
-ayuHistoryFileOutPlugin: icon {{ "ayu/history_file_plugin", historyFileOutIconFg }};
-ayuHistoryFileOutPluginSelected: icon {{ "ayu/history_file_plugin", historyFileOutIconFgSelected }};
 
 ayuHistoryForwardsTop: -18px;
 ayuHistoryForwardsInIcon: icon {{ "mini_forward", msgInDateFg }};

@@ -279,7 +279,6 @@ public:
 
 	[[nodiscard]] bool saveDeletedMessages() const { return _saveDeletedMessages.current(); }
 	[[nodiscard]] bool persistFilterCache() const { return _persistFilterCache.current(); }
-	[[nodiscard]] bool pluginReceiveHooks() const { return _pluginReceiveHooks.current(); }
 	[[nodiscard]] int deletedAutoPurgeDays() const { return _deletedAutoPurgeDays.current(); }
 	[[nodiscard]] int deletedAutoPurgeCount() const { return _deletedAutoPurgeCount.current(); }
 	[[nodiscard]] bool saveMessagesHistory() const { return _saveMessagesHistory.current(); }
@@ -375,7 +374,6 @@ public:
 
 	void setSaveDeletedMessages(bool val);
 	void setPersistFilterCache(bool val);
-	void setPluginReceiveHooks(bool val);
 	void setDeletedAutoPurgeDays(int val);
 	void setDeletedAutoPurgeCount(int val);
 	void setSaveMessagesHistory(bool val);
@@ -475,8 +473,6 @@ public:
 	[[nodiscard]] rpl::producer<bool> saveDeletedMessagesChanges() const { return _saveDeletedMessages.changes(); }
 	[[nodiscard]] rpl::producer<bool> persistFilterCacheValue() const { return _persistFilterCache.value(); }
 	[[nodiscard]] rpl::producer<bool> persistFilterCacheChanges() const { return _persistFilterCache.changes(); }
-	[[nodiscard]] rpl::producer<bool> pluginReceiveHooksValue() const { return _pluginReceiveHooks.value(); }
-	[[nodiscard]] rpl::producer<bool> pluginReceiveHooksChanges() const { return _pluginReceiveHooks.changes(); }
 	[[nodiscard]] rpl::producer<int> deletedAutoPurgeDaysValue() const { return _deletedAutoPurgeDays.value(); }
 	[[nodiscard]] rpl::producer<int> deletedAutoPurgeDaysChanges() const { return _deletedAutoPurgeDays.changes(); }
 	[[nodiscard]] rpl::producer<int> deletedAutoPurgeCountValue() const { return _deletedAutoPurgeCount.value(); }
@@ -672,7 +668,6 @@ private:
 
 	rpl::variable<bool> _saveDeletedMessages = true;
 	rpl::variable<bool> _persistFilterCache = true;
-	rpl::variable<bool> _pluginReceiveHooks = false;
 	rpl::variable<int> _deletedAutoPurgeDays = 0;
 	rpl::variable<int> _deletedAutoPurgeCount = 0;
 	rpl::variable<bool> _saveMessagesHistory = true;

@@ -12,11 +12,8 @@
 #include "ayu/ui/settings/settings_chats.h"
 #include "ayu/ui/settings/settings_filters.h"
 #include "ayu/ui/settings/settings_general.h"
-#include "ayu/ui/settings/ayu_builder.h"
 #include "ayu/ui/settings/settings_other.h"
 #include "ayu/ui/ayu_logo.h"
-#include "ayu/ayu_settings.h"
-#include "ayu/plugins/text_plugins.h"
 #include "core/version.h"
 #include "data/data_chat_participant_status.h"
 #include "settings/sections/settings_main.h"
@@ -50,18 +47,30 @@ void BuildLogo(SectionBuilder &builder) {
 			st::settingsCloudPasswordIconSize,
 			st::settingsCloudPasswordIconSize);
 		logoRaw->setNaturalWidth(st::settingsCloudPasswordIconSize);
+		struct LogoCache {
+			QImage scaled;
+			qint64 sourceKey = 0;
+			int pixelSize = 0;
+		};
+		const auto cache = logoRaw->lifetime().make_state<LogoCache>();
 		logoRaw->paintRequest(
 		) | rpl::on_next([=] {
 			auto p = QPainter(logoRaw);
 			const auto image = AyuAssets::currentAppLogoPad();
 			if (!image.isNull()) {
 				const auto size = st::settingsCloudPasswordIconSize;
-				const auto scaled = image.scaled(
-					size * style::DevicePixelRatio(),
-					size * style::DevicePixelRatio(),
-					Qt::KeepAspectRatio,
-					Qt::SmoothTransformation);
-				p.drawImage(QRect(0, 0, size, size), scaled);
+				const auto pixels = size * style::DevicePixelRatio();
+				if (cache->sourceKey != image.cacheKey()
+					|| cache->pixelSize != pixels) {
+					cache->sourceKey = image.cacheKey();
+					cache->pixelSize = pixels;
+					cache->scaled = image.scaled(
+						pixels,
+						pixels,
+						Qt::KeepAspectRatio,
+						Qt::SmoothTransformation);
+				}
+				p.drawImage(QRect(0, 0, size, size), cache->scaled);
 			}
 		}, logoRaw->lifetime());
 		return { .widget = std::move(logo), .align = style::al_top };
@@ -134,24 +143,6 @@ void BuildCategories(SectionBuilder &builder) {
 		.targetSection = AyuOther::Id(),
 		.icon = { &st::menuIconFave },
 	});
-#ifdef Q_OS_WIN
-	const auto controller = builder.controller();
-	builder.addButton({
-		.id = u"ayu/plugins"_q,
-		.title = rpl::single(u"Плагины exteraGram"_q),
-		.icon = { &st::menuIconShowAll },
-		.onClick = [=] { AyuPlugins::Manage(&controller->session()); },
-	});
-	{
-		auto ayu = Settings::AyuBuilder::AyuSectionBuilder(builder);
-		ayu.addSettingToggle({
-			.id = u"ayu/pluginReceiveHooks"_q,
-			.title = tr::ayu_PluginReceiveHooks(),
-			.getter = &AyuSettings::pluginReceiveHooks,
-			.setter = &AyuSettings::setPluginReceiveHooks,
-		});
-	}
-#endif
 }
 
 const auto kMeta = BuildHelper({

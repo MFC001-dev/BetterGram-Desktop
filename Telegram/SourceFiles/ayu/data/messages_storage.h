@@ -29,8 +29,7 @@ void addDeletedMessage(not_null<HistoryItem*> item);
 	int totalLimit,
 	const QString &searchQuery = QString());
 [[nodiscard]] bool hasDeletedMessages(not_null<PeerData*> peer, ID topicId);
-void removeDeletedMessage(not_null<HistoryItem*> item);
-void removeDeletedMessage(not_null<PeerData*> peer, ID messageId);
+void removeDeletedMessages(not_null<PeerData*> peer, const std::vector<ID> &messageIds);
 void clearDeletedMessages(not_null<PeerData*> peer, ID topicId);
 
 } // namespace AyuMessages

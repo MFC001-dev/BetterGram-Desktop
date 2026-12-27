@@ -2066,6 +2066,7 @@ void InnerWidget::deleteItems(MessageIdsList ids) {
 
 void InnerWidget::deleteItemsConfirmed(const MessageIdsList &ids) {
 	auto removed = base::flat_set<not_null<HistoryItem*>>();
+	auto archivedIds = std::vector<ID>();
 	for (const auto &id : ids) {
 		const auto item = session().data().message(id);
 		const auto i = item ? _itemIds.find(item) : end(_itemIds);
@@ -2075,15 +2076,20 @@ void InnerWidget::deleteItemsConfirmed(const MessageIdsList &ids) {
 		if (_itemId) {
 			AyuMessages::removeEditedMessage(i->second);
 		} else {
-			AyuMessages::removeDeletedMessage(_peer, i->second);
+			archivedIds.push_back(i->second);
+		}
+		removed.emplace(item);
+	}
+	if (!archivedIds.empty()) {
+		AyuMessages::removeDeletedMessages(_peer, archivedIds);
+		for (const auto messageId : archivedIds) {
 			const auto shown = session().data().message(
 				_peer->id,
-				MsgId(i->second));
+				MsgId(messageId));
 			if (shown && shown->isDeleted()) {
 				shown->destroy();
 			}
 		}
-		removed.emplace(item);
 	}
 	removeItems(removed);
 }

@@ -191,13 +191,12 @@ bool hasDeletedMessages(not_null<PeerData*> peer, ID topicId) {
 	return AyuDatabase::hasDeletedMessages(userId, getDialogIdFromPeer(peer), topicId);
 }
 
-void removeDeletedMessage(not_null<HistoryItem*> item) {
-	removeDeletedMessage(item->history()->peer, item->id.bare);
-}
-
-void removeDeletedMessage(not_null<PeerData*> peer, ID messageId) {
+void removeDeletedMessages(
+		not_null<PeerData*> peer,
+		const std::vector<ID> &messageIds) {
 	const auto userId = SessionUserId(&peer->session());
-	AyuDatabase::removeDeletedMessage(userId, getDialogIdFromPeer(peer), messageId);
+	AyuDatabase::removeDeletedMessages(
+		userId, getDialogIdFromPeer(peer), messageIds);
 }
 
 void clearDeletedMessages(not_null<PeerData*> peer, ID topicId) {

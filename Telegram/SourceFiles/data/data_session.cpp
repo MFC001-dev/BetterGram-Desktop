@@ -109,7 +109,6 @@ namespace Test {
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/data/messages_storage.h"
-#include "ayu/plugins/text_plugins.h"
 #include "ayu/features/filters/filters_controller.h"
 #include "ayu/utils/telegram_helpers.h"
 
@@ -3790,9 +3789,6 @@ HistoryItem *Session::addNewMessage(
 		type);
 	if (type == NewMessageType::Unread) {
 		CheckForSwitchInlineButton(result);
-		if (result) {
-			AyuPlugins::NotifyIncoming(&session(), result);
-		}
 	}
 	return result;
 }
