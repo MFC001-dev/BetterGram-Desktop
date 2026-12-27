@@ -553,6 +553,10 @@ TopBar::TopBar(
 		});
 	}
 	if (_verified) {
+		_verified->setPremiumClickCallback([controller] {
+			controller->showToast(
+				tr::ayu_bettergram_verification_notice(tr::now));
+		});
 		badgeUpdates = rpl::merge(
 			std::move(badgeUpdates),
 			_verified->updated());

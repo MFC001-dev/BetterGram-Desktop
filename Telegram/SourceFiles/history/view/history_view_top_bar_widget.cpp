@@ -76,6 +76,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/utils/telegram_helpers.h"
 #include "boxes/peers/edit_participants_box.h"
 #include "data/data_chat_filters.h"
 #include "history/admin_log/history_admin_log_section.h"
@@ -565,6 +566,7 @@ int TopBarWidget::resizeGetHeight(int newWidth) {
 }
 
 void TopBarWidget::paintEvent(QPaintEvent *e) {
+	_betterGramVerificationRect = {};
 	if (_animatingMode) {
 		return;
 	}
@@ -582,6 +584,9 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 	if (slidingTop < 0) {
 		p.translate(0, slidingTop + st::topBarHeight);
 		paintTopBar(p);
+		if (!_betterGramVerificationRect.isEmpty()) {
+			_betterGramVerificationRect.translate(0, slidingTop + st::topBarHeight);
+		}
 	}
 }
 
@@ -761,6 +766,10 @@ void TopBarWidget::paintTopBar(QPainter &p) {
 			.spam = (history
 				&& (history->peer == namePeer)
 				&& namePeer->isSpamMarked()),
+			.verifiedRect = (!namePeer->isVerified()
+				&& hasBetterGramVerifiedBadge(namePeer))
+				? &_betterGramVerificationRect
+				: nullptr,
 		});
 		namewidth -= badgeWidth;
 
@@ -900,6 +909,17 @@ void TopBarWidget::mousePressEvent(QMouseEvent *e) {
 		&& !showSelectedState()
 		&& !_chooseForReportReason;
 	if (handleClick) {
+		const auto peer = titleNamePeer();
+		if (!_animatingMode
+			&& _betterGramVerificationRect.contains(e->pos())
+			&& peer
+			&& !peer->isVerified()
+			&& hasBetterGramVerifiedBadge(peer)) {
+			_controller->showToast(
+				tr::ayu_bettergram_verification_notice(tr::now));
+			e->accept();
+			return;
+		}
 		const auto archiveTop = (_activeChat.section == Section::ChatsList)
 			&& _activeChat.key.folder();
 		if ((_animatingMode && _back->rect().contains(e->pos()))
@@ -973,6 +993,7 @@ void TopBarWidget::setActiveChat(
 		!= activeChat.key.history());
 
 	_activeChat = activeChat;
+	_betterGramVerificationRect = {};
 	_titlePeerText.clear();
 	_back->clearState();
 	update();

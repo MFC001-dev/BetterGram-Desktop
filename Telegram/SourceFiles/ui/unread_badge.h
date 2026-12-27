@@ -88,6 +88,7 @@ public:
 		bool bothVerifyAndStatus = false;
 		bool paused = false;
 		bool spam = false;
+		QRect *verifiedRect = nullptr;
 	};
 	int drawGetWidth(QPainter &p, Descriptor &&descriptor);
 	[[nodiscard]] QRect emojiStatusRect() const;

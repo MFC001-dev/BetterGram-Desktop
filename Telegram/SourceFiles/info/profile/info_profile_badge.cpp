@@ -35,7 +35,8 @@ namespace {
 [[nodiscard]] bool HasPremiumClick(const Badge::Content &content) {
 	const auto flags = base::flags<BadgeType>(content.badge);
 	return (flags & BadgeType::Premium)
-		|| ((flags & BadgeType::Verified) && content.emojiStatusId)
+		|| ((flags & BadgeType::Verified)
+			&& (content.emojiStatusId || content.verifiedByBetterGram))
 		|| (flags & BadgeType::Extera)
 		|| (flags & BadgeType::ExteraSupporter)
 		|| (flags & BadgeType::ExteraCustom)
@@ -114,7 +115,9 @@ void Badge::setContent(Content content) {
 			return tr::ayu_bettergram_supporter_title(tr::now);
 		}
 		if (hasBadge(BadgeType::Verified)) {
-			return tr::lng_sr_verified_badge(tr::now);
+			return _content.verifiedByBetterGram
+				? tr::ayu_bettergram_verification_notice(tr::now)
+				: tr::lng_sr_verified_badge(tr::now);
 		}
 		if (hasBadge(BadgeType::BotVerified)) {
 			return tr::lng_sr_bot_verified_badge(tr::now);
@@ -433,7 +436,12 @@ rpl::producer<Badge::Content> VerifiedContentForPeer(
 		} else {
 			badge = BadgeType::None;
 		}
-		return Badge::Content{ badge };
+		return Badge::Content{
+			.badge = badge,
+			.verifiedByBetterGram = (badge == BadgeType::Verified)
+				&& betterGramVerified
+				&& !peer->isVerified(),
+		};
 	});
 }
 

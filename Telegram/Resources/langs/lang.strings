@@ -10182,11 +10182,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_bettergram_admin_popup" = "**{item}** — администратор **BetterGram**.";
 "ayu_bettergram_verified_title" = "BetterGram Verified";
 "ayu_bettergram_verified_popup" = "**{item}** получил галочку **BetterGram**.";
+"ayu_bettergram_verification_notice" = "Верифицирован администрацией BetterGram";
 "ayu_bettergram_donate_title" = "Support BetterGram";
 "ayu_bettergram_donate_comment_hint" = "Комментарий для перевода: {id} — ваш Telegram ID, админ выдаст значок именно по нему.";
 "ayu_bettergram_badges_header" = "BetterGram badges (admin)";
 "ayu_bettergram_badge_uid_placeholder" = "Telegram ID пользователя";
-"ayu_bettergram_badge_days_placeholder" = "Срок в днях (0 = навсегда)";
+"ayu_bettergram_badge_remember_key" = "Запомнить ключ на этом ПК после выдачи";
+"ayu_bettergram_badge_forget_key" = "Удалить сохранённый ключ";
+"ayu_bettergram_badge_key_forgotten" = "Сохранённый ключ удалён.";
+"ayu_bettergram_badge_key_storage_failed" = "Не удалось изменить сохранённый ключ в Windows.";
 "ayu_bettergram_badge_private_key_placeholder" = "Приватный ключ: hex d или содержимое bettergram_badges.key";
 "ayu_bettergram_badge_token_placeholder" = "GitHub token (необязательно, Contents: write)";
 "ayu_bettergram_badge_issue" = "Выдать значок";

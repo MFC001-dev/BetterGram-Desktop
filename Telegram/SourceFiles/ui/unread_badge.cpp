@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/painter.h"
 #include "ui/power_saving.h"
 #include "ui/rect.h"
+#include "ui/style/style_core_direction.h"
 #include "ui/unread_badge_paint.h"
 
 #include "styles/style_dialogs.h"
@@ -494,12 +495,14 @@ int PeerBadge::drawTextBadge(
 int PeerBadge::drawVerifyCheck(QPainter &p, const Descriptor &descriptor) {
 	const auto iconw = descriptor.verified->width();
 	const auto rectForName = descriptor.rectForName;
-	const auto nameWidth = descriptor.nameWidth;
-	descriptor.verified->paint(
-		p,
-		rectForName.x() + std::min(nameWidth, rectForName.width() - iconw),
-		rectForName.y(),
-		descriptor.outerWidth);
+	const auto x = rectForName.x()
+		+ std::min(descriptor.nameWidth, rectForName.width() - iconw);
+	const auto y = rectForName.y();
+	if (const auto rect = descriptor.verifiedRect) {
+		*rect = style::rtlrect(
+			x, y, iconw, descriptor.verified->height(), descriptor.outerWidth);
+	}
+	descriptor.verified->paint(p, x, y, descriptor.outerWidth);
 	return iconw;
 }
 

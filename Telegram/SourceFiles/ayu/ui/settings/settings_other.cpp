@@ -27,6 +27,7 @@
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/fields/password_input.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/integration.h"
 #include "ui/painter.h"
@@ -41,12 +42,16 @@
 #include <QDesktopServices>
 #include <QGuiApplication>
 #include <QCoreApplication>
-#include <QDateTime>
 #include <QDir>
 #include <QFile>
 
 #include <vector>
 #include <QSvgRenderer>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <wincred.h>
+#endif // Q_OS_WIN
 
 namespace Settings {
 
@@ -153,13 +158,44 @@ void AddBetterGramTonDonate(
 	});
 }
 
-// Owner-only issuance of signed BetterGram badges by Telegram id.
-// The private key is used in memory for this one action and is
-// never stored by the client. Signing is self-verified against the
-// embedded public key inside BadgeManager, so a key that does not
-// belong to this build's owner keypair is refused before anything
-// is published. Without a GitHub token the updated registry is
-// saved next to the executable for manual upload.
+#ifdef Q_OS_WIN
+constexpr auto kBadgeCredential = L"BetterGram.BadgeSigningKey";
+
+[[nodiscard]] std::string ReadBadgeSigningKey() {
+	PCREDENTIALW credential = nullptr;
+	if (!CredReadW(kBadgeCredential, CRED_TYPE_GENERIC, 0, &credential)) {
+		return {};
+	}
+	const auto size = credential->CredentialBlobSize;
+	auto result = size
+		? std::string(reinterpret_cast<const char*>(credential->CredentialBlob), size)
+		: std::string();
+	if (size) {
+		SecureZeroMemory(credential->CredentialBlob, size);
+	}
+	CredFree(credential);
+	return result;
+}
+
+[[nodiscard]] bool SaveBadgeSigningKey(std::string &key) {
+	if (key.empty() || key.size() > CRED_MAX_CREDENTIAL_BLOB_SIZE) {
+		return false;
+	}
+	auto credential = CREDENTIALW{};
+	credential.Type = CRED_TYPE_GENERIC;
+	credential.TargetName = const_cast<LPWSTR>(kBadgeCredential);
+	credential.CredentialBlobSize = DWORD(key.size());
+	credential.CredentialBlob = reinterpret_cast<LPBYTE>(key.data());
+	credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
+	return CredWriteW(&credential, 0) != FALSE;
+}
+
+[[nodiscard]] bool ForgetBadgeSigningKey() {
+	return CredDeleteW(kBadgeCredential, CRED_TYPE_GENERIC, 0)
+		|| GetLastError() == ERROR_NOT_FOUND;
+}
+#endif // Q_OS_WIN
+
 void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 	const auto controller = builder.controller();
 	builder.add([=](const BuildContext &ctx) {
@@ -176,14 +212,6 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 					st::settingsChatIntroField,
 					tr::ayu_bettergram_badge_uid_placeholder()),
 				st::settingsChatIntroFieldMargins);
-			const auto daysField = container->add(
-				object_ptr<Ui::InputField>(
-					container,
-					st::settingsChatIntroField,
-					tr::ayu_bettergram_badge_days_placeholder(),
-					u"365"_q),
-				st::settingsChatIntroFieldMargins);
-
 			const auto supporterCheck = container->add(
 				object_ptr<Ui::Checkbox>(
 					container,
@@ -204,11 +232,33 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 				st::settingsCheckboxPadding);
 
 			const auto privateKeyField = container->add(
-				object_ptr<Ui::InputField>(
+				object_ptr<Ui::PasswordInput>(
 					container,
 					st::settingsChatIntroField,
 					tr::ayu_bettergram_badge_private_key_placeholder()),
 				st::settingsChatIntroFieldMargins);
+#ifdef Q_OS_WIN
+			const auto rememberKey = container->add(
+				object_ptr<Ui::Checkbox>(
+					container,
+					tr::ayu_bettergram_badge_remember_key(tr::now),
+					false),
+				st::settingsCheckboxPadding);
+			AddButtonWithIcon(
+				container,
+				tr::ayu_bettergram_badge_forget_key(),
+				st::settingsButton)->setClickedCallback([=] {
+				if (ForgetBadgeSigningKey()) {
+					privateKeyField->clear();
+					rememberKey->setChecked(false);
+					controller->showToast(
+						tr::ayu_bettergram_badge_key_forgotten(tr::now));
+				} else {
+					controller->showToast(
+						tr::ayu_bettergram_badge_key_storage_failed(tr::now));
+				}
+			});
+#endif // Q_OS_WIN
 			const auto tokenField = container->add(
 				object_ptr<Ui::InputField>(
 					container,
@@ -283,28 +333,28 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 						tr::ayu_bettergram_badge_no_public_key(tr::now));
 					return;
 				}
-				auto daysOk = false;
-				auto days = daysField->getTextWithTags().text
-					.trimmed().toLongLong(&daysOk);
-				if (!daysOk || days < 0) {
-					days = 365;
-				}
-				const auto exp = days == 0
-					? int64_t(0)
-					: QDateTime::currentSecsSinceEpoch() + days * 86400;
-
 				auto levels = checkedLevels();
 				if (levels.empty()) {
 					levels.push_back(BetterGramBadges::Level::Supporter);
 				}
-				const auto keyText = privateKeyField->getTextWithTags()
-					.text.toStdString();
+				auto keyText = privateKeyField->text().trimmed().toStdString();
+#ifdef Q_OS_WIN
+				const auto saveKey = rememberKey->checked() && !keyText.empty();
+				if (keyText.empty()) {
+					keyText = ReadBadgeSigningKey();
+				}
+				const auto clearKeyText = gsl::finally([&] {
+					if (!keyText.empty()) {
+						SecureZeroMemory(keyText.data(), keyText.size());
+					}
+				});
+#endif // Q_OS_WIN
 				for (const auto level : levels) {
 					auto error = BadgeManager::IssueError::None;
 					if (!BadgeManager::getInstance().issueBadge(
 							*uid,
 							level,
-							exp,
+							0,
 							keyText,
 							error)) {
 						controller->showToast(error
@@ -323,6 +373,23 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 					tr::now,
 					lt_id,
 					QString::number(*uid)));
+#ifdef Q_OS_WIN
+				if (saveKey) {
+					auto exponent = std::string();
+					const auto saved = BetterGramBadges::ParsePrivateExponentHex(
+						keyText,
+						exponent) && SaveBadgeSigningKey(exponent);
+					if (!exponent.empty()) {
+						SecureZeroMemory(exponent.data(), exponent.size());
+					}
+					if (saved) {
+						privateKeyField->clear();
+					} else {
+						controller->showToast(
+							tr::ayu_bettergram_badge_key_storage_failed(tr::now));
+					}
+				}
+#endif // Q_OS_WIN
 			});
 
 			AddButtonWithIcon(
@@ -489,8 +556,11 @@ const auto kMeta = BuildHelper({
 	builder.addSkip();
 	BuildDonations(builder);
 	builder.addSkip();
-	BuildBetterGramBadgeIssuance(builder);
-	builder.addSkip();
+	if (builder.session()->userId().bare
+			== BetterGramBadges::kPermanentAdminUid) {
+		BuildBetterGramBadgeIssuance(builder);
+		builder.addSkip();
+	}
 	builder.addSubsectionTitle(tr::ayu_CategoryOther());
 	BuildCrashReporting(builder, ayu);
 	BuildReduceNetworkActivity(builder, ayu);

@@ -225,6 +225,7 @@ private:
 	rpl::lifetime _activeChatLifetime;
 
 	Ui::PeerBadge _titleBadge;
+	QRect _betterGramVerificationRect;
 	Ui::Text::String _title;
 	int _titleNameVersion = 0;
 
