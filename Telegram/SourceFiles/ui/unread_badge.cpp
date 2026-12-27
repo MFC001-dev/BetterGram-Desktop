@@ -347,22 +347,23 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 		&& !hidePremiumStatuses;
 	const auto paintExteraBadge = paintExteraDev || paintExteraSupporter;
 	const auto paintExtera = paintBetterGram || paintExteraBadge;
-	// exteraWidth is the total width of the badge group drawn at the
-	// exteraGram slot: the exteraGram badge first (official ordering),
-	// the BetterGram badge immediately to its right. With Telegram
-	// Premium the star is drawn before the whole group, so all of
-	// them end up next to each other instead of replacing each other.
-	auto exteraWidth = 0;
-	if (paintExteraDev) {
-		exteraWidth = descriptor.exteraOfficial->width();
-	} else if (paintExteraSupporter) {
-		exteraWidth = descriptor.exteraSupporter->width();
-	}
-	if (paintBetterGramAdmin) {
-		exteraWidth += descriptor.bettergramAdmin->width();
-	} else if (paintBetterGramSupporter) {
-		exteraWidth += descriptor.bettergramSupporter->width();
-	}
+	const auto betterGramWidth = paintBetterGramAdmin
+		? descriptor.bettergramAdmin->width()
+		: paintBetterGramSupporter
+		? descriptor.bettergramSupporter->width()
+		: 0;
+	const auto betterGramSkip = (paintBetterGram
+		&& (paintExteraBadge || paintExteraCustom))
+		? st::dialogsChatTypeSkip
+		: 0;
+	const auto exteraBadgeWidth = paintExteraDev
+		? descriptor.exteraOfficial->width()
+		: paintExteraSupporter
+		? descriptor.exteraSupporter->width()
+		: 0;
+	const auto exteraWidth = exteraBadgeWidth
+		+ betterGramSkip
+		+ betterGramWidth;
 	const auto customEmojiSkip = (st::emojiSize
 		- Ui::Text::AdjustCustomEmojiSize(st::emojiSize)) / 2;
 	const auto exteraCustomWidth = paintExteraCustom
@@ -403,17 +404,17 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 
 	if (paintExteraCustom) {
 		auto &rectForName = descriptor.rectForName;
-		if (paintVerify) {
-			rectForName.setWidth(rectForName.width() - verifyWidth);
-		}
-		result += drawExteraCustom(p, descriptor);
+		const auto trailingWidth = paintBetterGram
+			? exteraWidth + (paintStar ? descriptor.premium->width() : 0)
+			: verifyWidth;
+		rectForName.setWidth(rectForName.width() - trailingWidth);
+		const auto drawn = drawExteraCustom(p, descriptor);
+		result += drawn;
 		if (!paintVerify && !paintBetterGram) {
 			return result;
 		}
-		if (paintVerify) {
-			rectForName.setWidth(rectForName.width() + verifyWidth);
-		}
-		descriptor.nameWidth += result;
+		rectForName.setWidth(rectForName.width() + trailingWidth);
+		descriptor.nameWidth += drawn;
 	} else if (_emojiStatus) {
 		_emojiStatus->painted = false;
 	}
@@ -422,19 +423,24 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 		if (paintStar) {
 			auto &rectForName = descriptor.rectForName;
 			rectForName.setWidth(rectForName.width() - exteraWidth);
-			result += drawPremiumStar(p, descriptor);
+			const auto drawn = drawPremiumStar(p, descriptor);
 			rectForName.setWidth(rectForName.width() + exteraWidth);
-			descriptor.nameWidth += result;
+			result += drawn;
+			descriptor.nameWidth += drawn;
 		}
-		if (paintExteraDev) {
-			const auto w = drawExteraOfficial(p, descriptor);
-			result += w;
-			descriptor.nameWidth += w;
-		} else if (paintExteraSupporter) {
-			const auto w = drawExteraSupporter(p, descriptor);
-			result += w;
-			descriptor.nameWidth += w;
+		if (paintExteraBadge) {
+			auto &rectForName = descriptor.rectForName;
+			const auto trailingWidth = betterGramWidth + betterGramSkip;
+			rectForName.setWidth(rectForName.width() - trailingWidth);
+			const auto drawn = paintExteraDev
+				? drawExteraOfficial(p, descriptor)
+				: drawExteraSupporter(p, descriptor);
+			rectForName.setWidth(rectForName.width() + trailingWidth);
+			result += drawn;
+			descriptor.nameWidth += drawn;
 		}
+		result += betterGramSkip;
+		descriptor.nameWidth += betterGramSkip;
 		if (paintBetterGramAdmin) {
 			result += drawBetterGramAdmin(p, descriptor);
 		} else if (paintBetterGramSupporter) {

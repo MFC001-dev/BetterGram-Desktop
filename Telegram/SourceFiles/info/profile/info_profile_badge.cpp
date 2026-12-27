@@ -169,8 +169,12 @@ void Badge::setContent(Content content) {
 					_customStatusLoopsLimit);
 			}
 		}
-		const auto width = emoji
-			+ (icon ? icon->width() : 0)
+		const auto leadingWidth = emoji + (icon ? icon->width() : 0);
+		const auto betterGramLeft = leadingWidth
+			+ ((leadingWidth && betterGramIcon)
+				? st::infoVerifiedCheckPosition.x()
+				: 0);
+		const auto width = betterGramLeft
 			+ (betterGramIcon ? betterGramIcon->width() : 0);
 		const auto height = std::max({
 			emoji,
@@ -219,7 +223,7 @@ void Badge::setContent(Content content) {
 			}
 			if (betterGramIcon) {
 				auto p = QPainter(check);
-				const auto x = emoji + (icon ? icon->width() : 0);
+				const auto x = betterGramLeft;
 				if (_overrideSt) {
 					betterGramIcon->paint(
 						p,
@@ -279,17 +283,14 @@ void Badge::setContent(Content content) {
 		|| hasBadge(BadgeType::ExteraSupporter)
 		|| hasBadge(BadgeType::BetterGramSupporter)
 		|| hasBadge(BadgeType::BetterGramAdmin)) {
-		// Official exteraGram ordering: the exteraGram badge first,
-		// the BetterGram badge appended right next to it. Both may
-		// be present at once; the widget simply grows wider (its
-		// callers position following badges by widget width).
 		const auto exteraIcon = hasBadge(BadgeType::Extera)
 			? &st::infoExteraOfficialBadge
 			: hasBadge(BadgeType::ExteraSupporter)
 			? &st::infoExteraSupporterBadge
 			: nullptr;
 		const auto skip = st::infoVerifiedCheckPosition.x();
-		auto width = skip;
+		const auto gap = (exteraIcon && betterGramIcon) ? skip : 0;
+		auto width = skip + gap;
 		auto height = 0;
 		if (exteraIcon) {
 			width += exteraIcon->width();
@@ -315,7 +316,7 @@ void Badge::setContent(Content content) {
 				} else {
 					exteraIcon->paint(p, x, 0, check->width());
 				}
-				x += exteraIcon->width();
+				x += exteraIcon->width() + gap;
 			}
 			if (betterGramIcon) {
 				if (_overrideSt) {
