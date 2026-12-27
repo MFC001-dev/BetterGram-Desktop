@@ -20,6 +20,7 @@
 #include "data/data_user.h"
 #include "lang/lang_text_entity.h"
 #include "main/main_session.h"
+#include "settings/cloud_password/settings_cloud_password_common.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/confirm_box.h"
@@ -231,12 +232,10 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 					false),
 				st::settingsCheckboxPadding);
 
-			const auto privateKeyField = container->add(
-				object_ptr<Ui::PasswordInput>(
-					container,
-					st::settingsChatIntroField,
-					tr::ayu_bettergram_badge_private_key_placeholder()),
-				st::settingsChatIntroFieldMargins);
+			const auto privateKeyField = CloudPassword::AddPasswordField(
+				container,
+				tr::ayu_bettergram_badge_private_key_placeholder(),
+				QString());
 #ifdef Q_OS_WIN
 			const auto rememberKey = container->add(
 				object_ptr<Ui::Checkbox>(
