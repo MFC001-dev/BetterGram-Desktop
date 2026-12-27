@@ -10,6 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/flags.h"
 #include "base/object_ptr.h"
 
+#include <QtCore/QRect>
+
 namespace style {
 struct InfoPeerBadge;
 } // namespace style
@@ -76,6 +78,7 @@ public:
 	[[nodiscard]] Ui::RpWidget *widget() const;
 
 	void setPremiumClickCallback(Fn<void()> callback);
+	void setBetterGramClickCallback(Fn<void()> callback);
 	void setOverrideStyle(const style::InfoPeerBadge *st);
 	[[nodiscard]] rpl::producer<> updated() const;
 	void move(int left, int top, int bottom);
@@ -86,6 +89,8 @@ public:
 	[[nodiscard]] const style::InfoPeerBadge &st() const;
 
 private:
+	void updateClickTargets();
+
 	const not_null<QWidget*> _parent;
 	const style::InfoPeerBadge &_st;
 	const style::InfoPeerBadge *_overrideSt = nullptr;
@@ -96,8 +101,11 @@ private:
 	base::flags<BadgeType> _allowed;
 	Content _content;
 	Fn<void()> _premiumClickCallback;
+	Fn<void()> _betterGramClickCallback;
+	QRect _betterGramClickArea;
 	Fn<bool()> _animationPaused;
 	object_ptr<Ui::AbstractButton> _view = { nullptr };
+	object_ptr<Ui::AbstractButton> _betterGramButton = { nullptr };
 	rpl::event_stream<> _updated;
 	rpl::lifetime _lifetime;
 

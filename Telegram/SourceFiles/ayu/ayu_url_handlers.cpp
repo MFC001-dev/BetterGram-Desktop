@@ -7,6 +7,7 @@
 #include "ayu/ayu_url_handlers.h"
 
 #include "ayu/ui/settings/settings_main.h"
+#include "ayu/ui/settings/settings_other.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "base/qthelp_url.h"
 #include "boxes/abstract_box.h"
@@ -16,7 +17,6 @@
 #include "main/main_session.h"
 #include "settings/settings_builder.h"
 #include "ui/boxes/confirm_box.h"
-#include "ui/boxes/donate_info_box.h"
 #include "window/window_controller.h"
 #include "lang_auto.h"
 #include "mainwindow.h"
@@ -143,7 +143,7 @@ bool HandleSupport(
 	if (!controller) {
 		return false;
 	}
-	controller->show(Box(Ui::FillDonateInfoBox, controller));
+	controller->showSettings(::Settings::AyuOther::Id());
 	return true;
 }
 

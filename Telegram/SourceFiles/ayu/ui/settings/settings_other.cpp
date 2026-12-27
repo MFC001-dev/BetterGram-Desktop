@@ -188,7 +188,15 @@ constexpr auto kBadgeCredential = L"BetterGram.BadgeSigningKey";
 	credential.CredentialBlobSize = DWORD(key.size());
 	credential.CredentialBlob = reinterpret_cast<LPBYTE>(key.data());
 	credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
-	return CredWriteW(&credential, 0) != FALSE;
+	if (!CredWriteW(&credential, 0)) {
+		return false;
+	}
+	auto saved = ReadBadgeSigningKey();
+	const auto matches = (saved == key);
+	if (!saved.empty()) {
+		SecureZeroMemory(saved.data(), saved.size());
+	}
+	return matches;
 }
 
 [[nodiscard]] bool ForgetBadgeSigningKey() {
@@ -237,19 +245,56 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 				tr::ayu_bettergram_badge_private_key_placeholder(),
 				QString());
 #ifdef Q_OS_WIN
-			const auto rememberKey = container->add(
-				object_ptr<Ui::Checkbox>(
-					container,
-					tr::ayu_bettergram_badge_remember_key(tr::now),
-					false),
-				st::settingsCheckboxPadding);
+			AddButtonWithIcon(
+				container,
+				tr::ayu_bettergram_badge_save_key(),
+				st::settingsButton)->setClickedCallback([=] {
+				if (!BetterGramBadges::HasEmbeddedPublicKey()) {
+					controller->showToast(
+						tr::ayu_bettergram_badge_no_public_key(tr::now));
+					return;
+				}
+				auto keyText = privateKeyField->text().trimmed().toStdString();
+				auto exponent = std::string();
+				const auto clearSecrets = gsl::finally([&] {
+					if (!keyText.empty()) {
+						SecureZeroMemory(keyText.data(), keyText.size());
+					}
+					if (!exponent.empty()) {
+						SecureZeroMemory(exponent.data(), exponent.size());
+					}
+				});
+				if (!BetterGramBadges::ParsePrivateExponentHex(keyText, exponent)) {
+					controller->showToast(
+						tr::ayu_bettergram_badge_bad_key(tr::now));
+					return;
+				}
+				const auto uid = BetterGramBadges::kPermanentAdminUid;
+				const auto level = BetterGramBadges::LevelText(
+					BetterGramBadges::Level::Admin);
+				const auto signature = BetterGramBadges::SignSignature(
+					uid, level, 0, exponent);
+				if (!BetterGramBadges::VerifySignature(
+						uid, level, 0, signature.data(), signature.size())) {
+					controller->showToast(
+						tr::ayu_bettergram_badge_bad_key_mismatch(tr::now));
+					return;
+				}
+				if (!SaveBadgeSigningKey(exponent)) {
+					controller->showToast(
+						tr::ayu_bettergram_badge_key_storage_failed(tr::now));
+					return;
+				}
+				privateKeyField->clear();
+				controller->showToast(
+					tr::ayu_bettergram_badge_key_saved(tr::now));
+			});
 			AddButtonWithIcon(
 				container,
 				tr::ayu_bettergram_badge_forget_key(),
 				st::settingsButton)->setClickedCallback([=] {
 				if (ForgetBadgeSigningKey()) {
 					privateKeyField->clear();
-					rememberKey->setChecked(false);
 					controller->showToast(
 						tr::ayu_bettergram_badge_key_forgotten(tr::now));
 				} else {
@@ -338,7 +383,6 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 				}
 				auto keyText = privateKeyField->text().trimmed().toStdString();
 #ifdef Q_OS_WIN
-				const auto saveKey = rememberKey->checked() && !keyText.empty();
 				if (keyText.empty()) {
 					keyText = ReadBadgeSigningKey();
 				}
@@ -372,23 +416,6 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 					tr::now,
 					lt_id,
 					QString::number(*uid)));
-#ifdef Q_OS_WIN
-				if (saveKey) {
-					auto exponent = std::string();
-					const auto saved = BetterGramBadges::ParsePrivateExponentHex(
-						keyText,
-						exponent) && SaveBadgeSigningKey(exponent);
-					if (!exponent.empty()) {
-						SecureZeroMemory(exponent.data(), exponent.size());
-					}
-					if (saved) {
-						privateKeyField->clear();
-					} else {
-						controller->showToast(
-							tr::ayu_bettergram_badge_key_storage_failed(tr::now));
-					}
-				}
-#endif // Q_OS_WIN
 			});
 
 			AddButtonWithIcon(

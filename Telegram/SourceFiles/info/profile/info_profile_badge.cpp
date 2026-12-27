@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_badge.h"
 #include "ui/painter.h"
+#include "ui/style/style_core_direction.h"
 
 #include "data/stickers/data_custom_emoji.h"
 #include "data/data_changes.h"
@@ -39,9 +40,7 @@ namespace {
 			&& (content.emojiStatusId || content.verifiedByBetterGram))
 		|| (flags & BadgeType::Extera)
 		|| (flags & BadgeType::ExteraSupporter)
-		|| (flags & BadgeType::ExteraCustom)
-		|| (flags & BadgeType::BetterGramSupporter)
-		|| (flags & BadgeType::BetterGramAdmin);
+		|| (flags & BadgeType::ExteraCustom);
 }
 
 } // namespace
@@ -92,6 +91,8 @@ void Badge::setContent(Content content) {
 	}
 	_content = content;
 	_emojiStatus = nullptr;
+	_betterGramButton.destroy();
+	_betterGramClickArea = {};
 	_view.destroy();
 	if (_content.badge == BadgeType::None) {
 		_updated.fire({});
@@ -184,6 +185,10 @@ void Badge::setContent(Content content) {
 			icon ? icon->height() : 0,
 			betterGramIcon ? betterGramIcon->height() : 0 });
 		_view->resize(width, height);
+		if (betterGramIcon) {
+			_betterGramClickArea = QRect(betterGramLeft, 0,
+				betterGramIcon->width(), height);
+		}
 		_view->paintRequest(
 		) | rpl::on_next([=, check = _view.data()]{
 			if (_emojiStatus) {
@@ -254,6 +259,10 @@ void Badge::setContent(Content content) {
 		_view->resize(
 			size.width() + 2 * skip + iconWidth,
 			std::max(size.height() + 2 * skip, iconHeight));
+		if (betterGramIcon) {
+			_betterGramClickArea = QRect(size.width() + 2 * skip, 0,
+				iconWidth, _view->height());
+		}
 		_view->paintRequest(
 		) | rpl::on_next([=, badge = _view.data()]{
 			auto p = QPainter(badge);
@@ -304,6 +313,10 @@ void Badge::setContent(Content content) {
 			height = std::max(height, betterGramIcon->height());
 		}
 		_view->resize(width, height);
+		if (betterGramIcon) {
+			_betterGramClickArea = QRect(width - betterGramIcon->width(), 0,
+				betterGramIcon->width(), height);
+		}
 		_view->paintRequest(
 		) | rpl::on_next([=, check = _view.data()] {
 			auto p = QPainter(check);
@@ -336,25 +349,44 @@ void Badge::setContent(Content content) {
 		}, _view->lifetime());
 	}
 
-	if (!HasPremiumClick(_content) || !_premiumClickCallback) {
-		_view->setAttribute(Qt::WA_TransparentForMouseEvents);
-	} else {
-		_view->setClickedCallback(_premiumClickCallback);
-	}
-
+	updateClickTargets();
 	_updated.fire({});
 }
 
 void Badge::setPremiumClickCallback(Fn<void()> callback) {
 	_premiumClickCallback = std::move(callback);
-	if (_view && HasPremiumClick(_content)) {
-		if (!_premiumClickCallback) {
-			_view->setAttribute(Qt::WA_TransparentForMouseEvents);
-		} else {
-			_view->setAttribute(Qt::WA_TransparentForMouseEvents, false);
-			_view->setClickedCallback(_premiumClickCallback);
-		}
+	updateClickTargets();
+}
+
+void Badge::setBetterGramClickCallback(Fn<void()> callback) {
+	_betterGramClickCallback = std::move(callback);
+	updateClickTargets();
+}
+
+void Badge::updateClickTargets() {
+	if (!_view) {
+		return;
 	}
+	const auto primary = HasPremiumClick(_content) && _premiumClickCallback;
+	const auto betterGram = !_betterGramClickArea.isEmpty()
+		&& _betterGramClickCallback;
+	_view->setAttribute(Qt::WA_TransparentForMouseEvents, !primary && !betterGram);
+	_view->setClickedCallback(primary ? _premiumClickCallback : Fn<void()>());
+	if (!betterGram) {
+		_betterGramButton.destroy();
+		return;
+	}
+	if (!_betterGramButton) {
+		_betterGramButton.create(_view.data());
+	}
+	const auto flags = base::flags<BadgeType>(_content.badge);
+	_betterGramButton->setAccessibleName((flags & BadgeType::BetterGramAdmin)
+		? tr::ayu_bettergram_admin_title(tr::now)
+		: tr::ayu_bettergram_supporter_title(tr::now));
+	_betterGramButton->setGeometry(
+		style::rtlrect(_betterGramClickArea, _view->width()));
+	_betterGramButton->setClickedCallback(_betterGramClickCallback);
+	_betterGramButton->show();
 }
 
 void Badge::setOverrideStyle(const style::InfoPeerBadge *st) {
