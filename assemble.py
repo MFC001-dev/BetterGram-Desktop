@@ -24,8 +24,8 @@ UPDATES = [
      '1e08d6068937212e8ee32b4155333a320551de15'),
     ('bettergram.patch.gz', '74071f34e7ac7bcee4dda6e9d1ab4a3d2557baeedba786f96256fdb2f625090d',
      '3869e11fcc1160bc9f5029a05959e25d11226481'),
-    ('features.patch.gz', 'ab796ca7404090b41e65f93a25ce44c33b10c5160fd63bb840ac3977cf9dde25',
-     'e9efa0a39d6f99a7539888024b8c9c86c2b8f004'),
+    ('features.patch.gz', 'ac93b38b2faaebc4284082c52226ace2bcb460127e050e69bdf893d242bdd588',
+     '9699dd9419ca7c8390760c113ac997b7442d2412'),
 ]
 BASE_BRANCH = 'telegram-7.5.4'
 PORT_BRANCH = 'desktop'
@@ -34,7 +34,8 @@ PORT_BRANCH = 'desktop'
 # these retired final trees to the current final tree; anything else is
 # rejected as unrelated. Add the previous final tree here whenever the
 # last patch pin changes after its tree was published.
-RETIRED_FINAL_TREES = ('81092473a414f90ec7a1d271c62efdabf11a5f21',
+RETIRED_FINAL_TREES = ('e9efa0a39d6f99a7539888024b8c9c86c2b8f004',
+                       '81092473a414f90ec7a1d271c62efdabf11a5f21',
                        'da9752c02df8aaec57610b5d490a992e31a40802',
                        'f889ca5dd217131693a248b5036a6b97981475d2',
                        '17649bdcf0e21e0200c56438419b86b7f94c7ad4',
