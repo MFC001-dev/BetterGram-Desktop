@@ -50,6 +50,17 @@ uint64 PinnedDialogPos(int pinnedIndex) {
 	return 0xFFFFFFFF000000FFULL - pinnedIndex;
 }
 
+uint64 LocallyPinnedDialogPos(uint64 dateKey) {
+	return (dateKey & 0x3FFFFFFFFFFFFFFFULL) | 0xC000000000000000ULL;
+}
+
+std::string LocalPinPreference(const History &history) {
+	return "bettergram.localPin."
+		+ QByteArray::number(qulonglong(history.session().userId().bare)).toStdString()
+		+ "."
+		+ QByteArray::number(qulonglong(history.peer->id.value)).toStdString();
+}
+
 uint64 UnreadOnTopDialogPos(uint64 sortKeyByDate) {
 	return sortKeyByDate | 0x8000000000000000ULL;
 }
@@ -246,9 +257,41 @@ int Entry::lookupPinnedIndex(FilterId filterId) const {
 	return 0;
 }
 
+bool Entry::isLocallyPinned() const {
+	const auto history = asHistory();
+	if (!history) {
+		return false;
+	}
+	if (!_locallyPinned.has_value()) {
+		_locallyPinned = Core::App().settings().readPref<bool>(
+			LocalPinPreference(*history));
+	}
+	return *_locallyPinned;
+}
+
+void Entry::setLocallyPinned(bool pinned) {
+	const auto history = asHistory();
+	if (!history || pinned == isLocallyPinned()) {
+		return;
+	}
+	const auto key = LocalPinPreference(*history);
+	auto &settings = Core::App().settings();
+	if (pinned) {
+		settings.writePref<bool>(key, true);
+	} else {
+		settings.clearPref(key);
+	}
+	_locallyPinned = pinned;
+	updateChatListSortPosition();
+}
+
 uint64 Entry::computeSortPosition(FilterId filterId) const {
 	const auto index = lookupPinnedIndex(filterId);
-	return index ? PinnedDialogPos(index) : _sortKeyByDate;
+	return index
+		? PinnedDialogPos(index)
+		: (!filterId && isLocallyPinned())
+		? LocallyPinnedDialogPos(_sortKeyByDate)
+		: _sortKeyByDate;
 }
 
 bool Entry::hasUnreadUnmutedForSort() const {

@@ -602,6 +602,19 @@ void Filler::addTogglePin() {
 		(entry->isPinnedDialog(filterId)
 			? &st::menuIconUnpin
 			: &st::menuIconPin));
+	if (!filterId && entry->asHistory() && !entry->session().supportMode()) {
+		const auto local = entry->isLocallyPinned();
+		_addAction(
+			local
+				? tr::ayu_bettergram_unpin_local(tr::now)
+				: tr::ayu_bettergram_pin_local(tr::now),
+			[=] {
+				if (const auto strong = weak.get()) {
+					strong->setLocallyPinned(!strong->isLocallyPinned());
+				}
+			},
+			local ? &st::menuIconUnpin : &st::menuIconPin);
+	}
 }
 
 void Filler::addToggleMuteSubmenu(bool addSeparator) {

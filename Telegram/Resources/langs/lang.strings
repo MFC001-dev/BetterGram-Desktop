@@ -10213,3 +10213,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_AboutText1" = "ToS breaking Telegram client based on {api_link}.";
 "ayu_UpdateAyuGram" = "Update BetterGram";
 "ayu_UtilityRestartRequired" = "The app will close in 5 seconds.";
+
+"ayu_bettergram_pin_local" = "Закрепить на этом ПК";
+"ayu_bettergram_unpin_local" = "Открепить на этом ПК";
