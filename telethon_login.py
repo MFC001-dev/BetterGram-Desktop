@@ -7,6 +7,7 @@ import binascii
 import getpass
 import re
 import sqlite3
+import struct
 import sys
 import warnings
 from pathlib import Path
@@ -29,10 +30,32 @@ def parse_login_link(link: str) -> bytes:
     return token
 
 
+def local_session(path: Path):
+    from telethon.sessions import StringSession
+
+    with path.open("rb") as file:
+        header = file.read(16)
+        if header == b"SQLite format 3\x00":
+            return str(path)
+        # A string session is short. Limit the read before decoding text.
+        data = header + file.read(4096 - len(header) + 1)
+    if len(data) > 4096:
+        raise ValueError("Неподдерживаемый формат сессии.")
+    value = data.decode("utf-8-sig").strip()
+    if not value:
+        raise ValueError("Файл сессии пуст.")
+    return StringSession(value)
+
+
 async def authorize(session: Path, api_id: int, api_hash: str) -> int:
     from telethon import TelegramClient, errors, functions
 
-    client = TelegramClient(str(session), api_id, api_hash, receive_updates=False)
+    try:
+        storage = local_session(session)
+    except (ValueError, struct.error):
+        print("Нужна база SQLite Telethon или файл с Telethon StringSession.", file=sys.stderr)
+        return 1
+    client = TelegramClient(storage, api_id, api_hash, receive_updates=False)
     client.session.save_entities = False
     try:
         await client.connect()
