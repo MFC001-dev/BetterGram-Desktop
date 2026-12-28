@@ -58,6 +58,9 @@ public:
 	}
 
 	void fetchRegistry();
+	[[nodiscard]] rpl::producer<> changes() const {
+		return _changes.events();
+	}
 
 	// Parses and signature-verifies a registry document, replaces the
 	// cached entries/masks. Used for network responses and locally
@@ -117,6 +120,7 @@ private:
 	QNetworkReply *_reply = nullptr;
 
 	rpl::lifetime _lifetime;
+	rpl::event_stream<> _changes;
 
 	struct RegistryEntry {
 		int64_t uid = 0;

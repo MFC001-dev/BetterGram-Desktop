@@ -112,10 +112,14 @@ void BadgeManager::fetchRegistry() {
 }
 
 void BadgeManager::rebuildMasks() {
-	_masks.clear();
+	auto masks = decltype(_masks)();
 	for (const auto &entry : _entries) {
-		auto &mask = _masks[ID(entry.uid)];
+		auto &mask = masks[ID(entry.uid)];
 		mask = uint8_t(mask | uint8_t(entry.level));
+	}
+	if (_masks != masks) {
+		_masks = std::move(masks);
+		_changes.fire({});
 	}
 }
 

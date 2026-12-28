@@ -297,11 +297,12 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 		}
 		return drawTextBadge(p, descriptor, *type);
 	}
+	const auto bettergramMasks = BadgeManager::getInstance().levelsFor(
+		getBareID(peer));
+	const auto betterGramVerified = (bettergramMasks
+		& uint8_t(BetterGramBadges::Level::Verified)) != 0;
 	const auto verifyCheck = descriptor.verified
-		&& (peer->isVerified()
-			|| BadgeManager::getInstance().hasLevel(
-				getBareID(peer),
-				BetterGramBadges::Level::Verified));
+		&& (peer->isVerified() || betterGramVerified);
 	const auto premiumMark = descriptor.premium
 		&& peer->session().premiumBadgesShown();
 	const auto emojiStatus = premiumMark
@@ -313,28 +314,26 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 		&& peer->isPremium();
 
 	const auto paintVerify = verifyCheck
-		&& (descriptor.prioritizeVerification
+		&& (betterGramVerified
+			|| descriptor.prioritizeVerification
 			|| descriptor.bothVerifyAndStatus
 			|| !emojiStatus);
 	const auto paintEmoji = emojiStatus
-		&& (!paintVerify || descriptor.bothVerifyAndStatus)
+		&& (!paintVerify
+			|| betterGramVerified
+			|| descriptor.bothVerifyAndStatus)
 		&& !hidePremiumStatuses;
 	const auto paintStar = premiumStar
 		&& !paintVerify
 		&& !hidePremiumStatuses;
 
-	const auto bettergramMasks = BadgeManager::getInstance().levelsFor(
-		getBareID(peer));
 	const auto paintBetterGramAdmin = (bettergramMasks
 			& uint8_t(BetterGramBadges::Level::Admin))
-		&& descriptor.bettergramAdmin
-		&& !hidePremiumStatuses;
-	const auto paintBetterGramSupporter = !(bettergramMasks
-			& uint8_t(BetterGramBadges::Level::Admin))
+		&& descriptor.bettergramAdmin;
+	const auto paintBetterGramSupporter = !paintBetterGramAdmin
 		&& (bettergramMasks
 			& uint8_t(BetterGramBadges::Level::Supporter))
-		&& descriptor.bettergramSupporter
-		&& !hidePremiumStatuses;
+		&& descriptor.bettergramSupporter;
 	const auto paintBetterGram = paintBetterGramAdmin
 		|| paintBetterGramSupporter;
 	const auto paintExteraCustom = isCustomBadgePeer(getBareID(peer))
@@ -362,15 +361,17 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 		: paintExteraSupporter
 		? descriptor.exteraSupporter->width()
 		: 0;
+	const auto verifyWidth = paintVerify ? descriptor.verified->width() : 0;
+	const auto trailingVerifyWidth = betterGramVerified ? verifyWidth : 0;
 	const auto exteraWidth = exteraBadgeWidth
 		+ betterGramSkip
-		+ betterGramWidth;
+		+ betterGramWidth
+		+ trailingVerifyWidth;
 	const auto customEmojiSkip = (st::emojiSize
 		- Ui::Text::AdjustCustomEmojiSize(st::emojiSize)) / 2;
 	const auto exteraCustomWidth = paintExteraCustom
 		? descriptor.premium->width() - 4 * customEmojiSkip
 		: 0;
-	const auto verifyWidth = paintVerify ? descriptor.verified->width() : 0;
 	const auto verifyAfterEmojiWidth = (paintVerify && !paintExtera)
 		? verifyWidth
 		: 0;
@@ -431,7 +432,9 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 		}
 		if (paintExteraBadge) {
 			auto &rectForName = descriptor.rectForName;
-			const auto trailingWidth = betterGramWidth + betterGramSkip;
+			const auto trailingWidth = betterGramWidth
+				+ betterGramSkip
+				+ trailingVerifyWidth;
 			rectForName.setWidth(rectForName.width() - trailingWidth);
 			const auto drawn = paintExteraDev
 				? drawExteraOfficial(p, descriptor)
@@ -442,10 +445,18 @@ int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
 		}
 		result += betterGramSkip;
 		descriptor.nameWidth += betterGramSkip;
-		if (paintBetterGramAdmin) {
-			result += drawBetterGramAdmin(p, descriptor);
-		} else if (paintBetterGramSupporter) {
-			result += drawBetterGramSupporter(p, descriptor);
+		if (paintBetterGram) {
+			auto &rectForName = descriptor.rectForName;
+			rectForName.setWidth(rectForName.width() - trailingVerifyWidth);
+			const auto drawn = paintBetterGramAdmin
+				? drawBetterGramAdmin(p, descriptor)
+				: drawBetterGramSupporter(p, descriptor);
+			rectForName.setWidth(rectForName.width() + trailingVerifyWidth);
+			result += drawn;
+			descriptor.nameWidth += drawn;
+		}
+		if (trailingVerifyWidth) {
+			result += drawVerifyCheck(p, descriptor);
 		}
 		return result;
 	}
