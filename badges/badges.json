@@ -1,4 +1,17 @@
 {
-  "v": 1,
-  "badges": []
+    "badges": [
+        {
+            "exp": 0,
+            "level": "admin",
+            "sig": "W0TX3Wn0wQTbB6GzeAmj3Kj4LYd1RzsMItOcmwQlUxeggSvgTFgpmQ5x1U4WWYntKOxQSD3PMCtfHZ4uCZhcSby3MHTe+PoAP73LGIFuX5L3F3UnG7CpwEb6PqiBNUz+ETSf4BeT/q0n7INoqFK4ZxV9/WnFYfl0AN9U8CjPHdzwjqbJxSzL9tP1KI9Rm5424iMeOExTWrvSwzOCE3w4TAmoKzWGAiIWsQP832PWuBR1oswUiJFZDJM1laib3+xMUUCBUQxT44Y5n9t/6jdpieZ8Dv0BGrAOlerAXNc9rNyGG7/Jahi8tpbLr2L3HDopJVI1ZT1d7L3T2jA65YQIgQ==",
+            "uid": 6347077914
+        },
+        {
+            "exp": 0,
+            "level": "supporter",
+            "sig": "ChTmTyvV0vLj0Mi2CYtpCa47Iot11H86aflXKma5uGHyDAJdeeYppaQOWTmGqDdwyQ3FAxzMsQKjixokS0ffv+0Dlnc01c+dFrQ9OtX9dwsPGfsPtdeZtb1eUHyea5T2i092dPcrJHu05rkKgit+PLnKaMBw6FHg4PzSPt2LDL0ZjFtpHNK3xddtaT9jbphTKcKXlUyA8l8hWk0dmDI3hA+v4gCtfigSt4dHXVCG2OSojkZfG3KgqYZz1mPpF4ylpDkB8y8GcKo9+aT5oLZL4H0zvIQUCEKnczthg0alpsfDB1lJOK420z4AHFhgMAKjWj63nvfvybaUDZETiTsFQQ==",
+            "uid": 6347077914
+        }
+    ],
+    "v": 1
 }
