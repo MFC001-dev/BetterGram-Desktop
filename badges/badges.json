@@ -3,24 +3,6 @@
         {
             "exp": 0,
             "level": "admin",
-            "sig": "VZGFn8QOzTMAYdKjJSvDPLZdM7PsCz1FLuBg75zyJnYC+TOTZU9jMmsVaZRETPrdrLk3p6NyMEbSfzFJMTF5JSRI4E5mvf9TXk801Li6h7pHuVnn8SF/UDUZbj0+ahptuBkJGHCGPZ5gFUjd7CJsbHoMrNfzUZf0vDarETwID2twOGiXyd/TXjiCtZceYnl5RGzORHAG6VeHI4k0NoTxhdmciOQWX9egi2ScBUjT9tbodSP4uHVdNy3LBrKw2i99VT8C0eTmEZFfaOCUdHeq90K0ZPEsEpHvuzRx7keF6erbMoqFGsKgvVkJYnFEtaTV4T1oeZNfgkeMpFMvpTf+rw==",
-            "uid": 1045201437
-        },
-        {
-            "exp": 0,
-            "level": "supporter",
-            "sig": "EwTZwyH6qJ1WNDoW0KVaSWVkErbjCL9vDdzvu1WZPBSWvAI8ohfyILH4a05Va8jZ/tmR6sYyPPaXz8ARniTxCYErDZpoiJxu6sqAq9PSQLqf46P5VQV6D4OZtIu/+67mfxGWYeiOcr170RTawn6TrikV9K34mvt6JbUTdYPgXRspXk7Y1ocPqojxpLlYsb2fZ6B621zCNVg3L2uPKZYs20RjH9P26Gm9nKFVf87l3XFD7Eu7Ug1+lJKDbNtq32SWmIZUAc8NycIyA62l/XSY7wQZkWfvir04F0nG9fqy+Ru+91n/7f6MCDd/dmmUOjWSBqAaIe4+M9+NvwnCfpA6XA==",
-            "uid": 1045201437
-        },
-        {
-            "exp": 0,
-            "level": "verified",
-            "sig": "eC/+Qp38goa5/kD3Kxxsmaw42puQO8zuZxfr1hKl16X65PHVX3qFDsOGZTNAJX1rxSekjAHcAyyBDBt9Nbh9QKp4lIzHGUpb/LFaxyp2hDaSScAjIeG52+e0UsD8OWGUaT5lc56RX1FZmK3a2BAdq7wrXYveCsF/Hb7+kFJVOBVP1s6exlKALsakpOM4+HlLiksvx352TZABQ3+nRqnf0che/5eN2RhuoSpzeqQGAlTMS+5hS5FZHIS/n2JitqdhBoo5KdYBBK0YylcfPZedJsEbKxZLt9jG6B9vJyS+GyAgGcUVbdnNW+mb6d1cdY64CqRrZNENJAlopcw7mUM5KA==",
-            "uid": 1045201437
-        },
-        {
-            "exp": 0,
-            "level": "admin",
             "sig": "W0TX3Wn0wQTbB6GzeAmj3Kj4LYd1RzsMItOcmwQlUxeggSvgTFgpmQ5x1U4WWYntKOxQSD3PMCtfHZ4uCZhcSby3MHTe+PoAP73LGIFuX5L3F3UnG7CpwEb6PqiBNUz+ETSf4BeT/q0n7INoqFK4ZxV9/WnFYfl0AN9U8CjPHdzwjqbJxSzL9tP1KI9Rm5424iMeOExTWrvSwzOCE3w4TAmoKzWGAiIWsQP832PWuBR1oswUiJFZDJM1laib3+xMUUCBUQxT44Y5n9t/6jdpieZ8Dv0BGrAOlerAXNc9rNyGG7/Jahi8tpbLr2L3HDopJVI1ZT1d7L3T2jA65YQIgQ==",
             "uid": 6347077914
         },
@@ -29,6 +11,12 @@
             "level": "supporter",
             "sig": "ChTmTyvV0vLj0Mi2CYtpCa47Iot11H86aflXKma5uGHyDAJdeeYppaQOWTmGqDdwyQ3FAxzMsQKjixokS0ffv+0Dlnc01c+dFrQ9OtX9dwsPGfsPtdeZtb1eUHyea5T2i092dPcrJHu05rkKgit+PLnKaMBw6FHg4PzSPt2LDL0ZjFtpHNK3xddtaT9jbphTKcKXlUyA8l8hWk0dmDI3hA+v4gCtfigSt4dHXVCG2OSojkZfG3KgqYZz1mPpF4ylpDkB8y8GcKo9+aT5oLZL4H0zvIQUCEKnczthg0alpsfDB1lJOK420z4AHFhgMAKjWj63nvfvybaUDZETiTsFQQ==",
             "uid": 6347077914
+        },
+        {
+            "exp": 0,
+            "level": "supporter",
+            "sig": "CaI/DJU37efoUvPjQaDHo6nR0fqj5aEzv829jNMDrQzsn+8VBb5acWcvuLW5a7PV6voAeBxvBdF/hsxrSUW0Lm4FuCUZjjy0O4UYR8y1Ekoydu03fJKticAIOg3WEIoCwnaGK1qT5Dv6TY11qWESNgJYlxIIpocffY+jEb6NLdbHXCt6kvGqF+BuMcgV4Okpxa9LW/49eHBzwFaiaqvDaKN0K2aEqVE5pj1qT1aDtKEJDb/acIoCdlA7025kLJTtueuEc4Ua/YtUA8zZ3TOUE0Om6zZoFWFSjUU46mrUCbWGAyO/vclSeoilRsFgyk7H4hz9WtAMq2V7c610L35yTw==",
+            "uid": 7308887716
         }
     ],
     "v": 1
