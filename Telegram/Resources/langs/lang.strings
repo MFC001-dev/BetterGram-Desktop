@@ -10189,6 +10189,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_bettergram_badge_key_storage_failed" = "Не удалось изменить сохранённый ключ в Windows.";
 "ayu_bettergram_badge_private_key_placeholder" = "Приватный ключ: hex d или содержимое bettergram_badges.key";
 "ayu_bettergram_badge_token_placeholder" = "GitHub token (необязательно, Contents: write)";
+"ayu_bettergram_badge_save_token" = "Сохранить GitHub-токен на этом ПК";
+"ayu_bettergram_badge_forget_token" = "Удалить сохранённый GitHub-токен";
+"ayu_bettergram_badge_token_saved" = "Токен сохранён. Поле GitHub token можно оставить пустым.";
+"ayu_bettergram_badge_token_forgotten" = "Сохранённый GitHub-токен удалён.";
+"ayu_bettergram_badge_token_empty" = "Введи GitHub-токен для сохранения.";
+"ayu_bettergram_badge_token_storage_failed" = "Не удалось изменить сохранённый GitHub-токен в Windows.";
 "ayu_bettergram_badge_issue" = "Выдать значок";
 "ayu_bettergram_badge_revoke" = "Отозвать";
 "ayu_bettergram_badge_issued" = "Значок выдан для ID {id}.";

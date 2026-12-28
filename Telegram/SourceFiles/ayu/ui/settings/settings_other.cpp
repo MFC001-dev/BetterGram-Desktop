@@ -161,10 +161,11 @@ void AddBetterGramTonDonate(
 
 #ifdef Q_OS_WIN
 constexpr auto kBadgeCredential = L"BetterGram.BadgeSigningKey";
+constexpr auto kBadgeGitHubCredential = L"BetterGram.BadgeGitHubToken";
 
-[[nodiscard]] std::string ReadBadgeSigningKey() {
+[[nodiscard]] std::string ReadBadgeCredential(const wchar_t *target) {
 	PCREDENTIALW credential = nullptr;
-	if (!CredReadW(kBadgeCredential, CRED_TYPE_GENERIC, 0, &credential)) {
+	if (!CredReadW(target, CRED_TYPE_GENERIC, 0, &credential)) {
 		return {};
 	}
 	const auto size = credential->CredentialBlobSize;
@@ -178,20 +179,22 @@ constexpr auto kBadgeCredential = L"BetterGram.BadgeSigningKey";
 	return result;
 }
 
-[[nodiscard]] bool SaveBadgeSigningKey(std::string &key) {
+[[nodiscard]] bool SaveBadgeCredential(
+		const wchar_t *target,
+		std::string &key) {
 	if (key.empty() || key.size() > CRED_MAX_CREDENTIAL_BLOB_SIZE) {
 		return false;
 	}
 	auto credential = CREDENTIALW{};
 	credential.Type = CRED_TYPE_GENERIC;
-	credential.TargetName = const_cast<LPWSTR>(kBadgeCredential);
+	credential.TargetName = const_cast<LPWSTR>(target);
 	credential.CredentialBlobSize = DWORD(key.size());
 	credential.CredentialBlob = reinterpret_cast<LPBYTE>(key.data());
 	credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
 	if (!CredWriteW(&credential, 0)) {
 		return false;
 	}
-	auto saved = ReadBadgeSigningKey();
+	auto saved = ReadBadgeCredential(target);
 	const auto matches = (saved == key);
 	if (!saved.empty()) {
 		SecureZeroMemory(saved.data(), saved.size());
@@ -199,8 +202,8 @@ constexpr auto kBadgeCredential = L"BetterGram.BadgeSigningKey";
 	return matches;
 }
 
-[[nodiscard]] bool ForgetBadgeSigningKey() {
-	return CredDeleteW(kBadgeCredential, CRED_TYPE_GENERIC, 0)
+[[nodiscard]] bool ForgetBadgeCredential(const wchar_t *target) {
+	return CredDeleteW(target, CRED_TYPE_GENERIC, 0)
 		|| GetLastError() == ERROR_NOT_FOUND;
 }
 #endif // Q_OS_WIN
@@ -280,7 +283,7 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 						tr::ayu_bettergram_badge_bad_key_mismatch(tr::now));
 					return;
 				}
-				if (!SaveBadgeSigningKey(exponent)) {
+				if (!SaveBadgeCredential(kBadgeCredential, exponent)) {
 					controller->showToast(
 						tr::ayu_bettergram_badge_key_storage_failed(tr::now));
 					return;
@@ -293,7 +296,7 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 				container,
 				tr::ayu_bettergram_badge_forget_key(),
 				st::settingsButton)->setClickedCallback([=] {
-				if (ForgetBadgeSigningKey()) {
+				if (ForgetBadgeCredential(kBadgeCredential)) {
 					privateKeyField->clear();
 					controller->showToast(
 						tr::ayu_bettergram_badge_key_forgotten(tr::now));
@@ -303,12 +306,45 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 				}
 			});
 #endif // Q_OS_WIN
-			const auto tokenField = container->add(
-				object_ptr<Ui::InputField>(
-					container,
-					st::settingsChatIntroField,
-					tr::ayu_bettergram_badge_token_placeholder()),
-				st::settingsChatIntroFieldMargins);
+			const auto tokenField = CloudPassword::AddPasswordField(
+				container,
+				tr::ayu_bettergram_badge_token_placeholder(),
+				QString());
+#ifdef Q_OS_WIN
+			AddButtonWithIcon(
+				container,
+				tr::ayu_bettergram_badge_save_token(),
+				st::settingsButton)->setClickedCallback([=] {
+				auto token = tokenField->text().trimmed().toStdString();
+				if (token.empty()) {
+					controller->showToast(
+						tr::ayu_bettergram_badge_token_empty(tr::now));
+					return;
+				}
+				const auto saved = SaveBadgeCredential(
+					kBadgeGitHubCredential,
+					token);
+				SecureZeroMemory(token.data(), token.size());
+				if (saved) {
+					tokenField->clear();
+				}
+				controller->showToast(saved
+					? tr::ayu_bettergram_badge_token_saved(tr::now)
+					: tr::ayu_bettergram_badge_token_storage_failed(tr::now));
+			});
+			AddButtonWithIcon(
+				container,
+				tr::ayu_bettergram_badge_forget_token(),
+				st::settingsButton)->setClickedCallback([=] {
+				const auto removed = ForgetBadgeCredential(kBadgeGitHubCredential);
+				if (removed) {
+					tokenField->clear();
+				}
+				controller->showToast(removed
+					? tr::ayu_bettergram_badge_token_forgotten(tr::now)
+					: tr::ayu_bettergram_badge_token_storage_failed(tr::now));
+			});
+#endif // Q_OS_WIN
 
 			const auto checkedLevels = [=] {
 				auto result = std::vector<BetterGramBadges::Level>();
@@ -325,8 +361,16 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 			};
 
 			const auto publishRegistry = [=](const QString &doneText) {
-				const auto token = tokenField->getTextWithTags().text
-					.trimmed();
+				auto token = tokenField->text().trimmed();
+#ifdef Q_OS_WIN
+				if (token.isEmpty()) {
+					auto saved = ReadBadgeCredential(kBadgeGitHubCredential);
+					if (!saved.empty()) {
+						token = QString::fromUtf8(saved.data(), saved.size());
+						SecureZeroMemory(saved.data(), saved.size());
+					}
+				}
+#endif // Q_OS_WIN
 				if (token.isEmpty()) {
 					const auto path = QDir(
 						QCoreApplication::applicationDirPath())
@@ -384,7 +428,7 @@ void BuildBetterGramBadgeIssuance(SectionBuilder &builder) {
 				auto keyText = privateKeyField->text().trimmed().toStdString();
 #ifdef Q_OS_WIN
 				if (keyText.empty()) {
-					keyText = ReadBadgeSigningKey();
+					keyText = ReadBadgeCredential(kBadgeCredential);
 				}
 				const auto clearKeyText = gsl::finally([&] {
 					if (!keyText.empty()) {
