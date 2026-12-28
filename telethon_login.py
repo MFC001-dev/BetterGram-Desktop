@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import base64
 import binascii
+from contextlib import suppress
 import getpass
 import re
 import sqlite3
@@ -48,6 +49,7 @@ def local_session(path: Path):
 
 
 async def authorize(session: Path, api_id: int, api_hash: str) -> int:
+    print("Открываю файл сессии…", flush=True)
     from telethon import TelegramClient, errors, functions
 
     try:
@@ -55,11 +57,23 @@ async def authorize(session: Path, api_id: int, api_hash: str) -> int:
     except (ValueError, struct.error):
         print("Нужна база SQLite Telethon или файл с Telethon StringSession.", file=sys.stderr)
         return 1
-    client = TelegramClient(storage, api_id, api_hash, receive_updates=False)
+    client = TelegramClient(
+        storage,
+        api_id,
+        api_hash,
+        receive_updates=False,
+        connection_retries=0,
+        request_retries=0,
+        flood_sleep_threshold=0,
+    )
     client.session.save_entities = False
+    stage = "подключение к Telegram"
     try:
-        await client.connect()
-        account = await client.get_me()
+        print("Подключаюсь к Telegram…", flush=True)
+        await asyncio.wait_for(client.connect(), timeout=20)
+        stage = "проверка аккаунта"
+        print("Проверяю аккаунт…", flush=True)
+        account = await asyncio.wait_for(client.get_me(), timeout=15)
         if not account or account.bot:
             print("Нужна авторизованная пользовательская сессия Telethon.", file=sys.stderr)
             return 1
@@ -76,17 +90,26 @@ async def authorize(session: Path, api_id: int, api_hash: str) -> int:
                 print(error, file=sys.stderr)
                 continue
             try:
-                await client(functions.auth.AcceptLoginTokenRequest(token))
+                stage = "подтверждение QR-входа"
+                print("Подтверждаю вход…", flush=True)
+                await asyncio.wait_for(
+                    client(functions.auth.AcceptLoginTokenRequest(token)),
+                    timeout=15,
+                )
             except errors.AuthTokenExpiredError:
                 print("Ссылка истекла. Скопируйте новую из BetterGram.", file=sys.stderr)
                 continue
             print("Вход подтверждён. Завершите проверку, если BetterGram её запросит.")
             return 0
+    except asyncio.TimeoutError:
+        print(f"Telegram не ответил вовремя. Этап — {stage}.", file=sys.stderr)
+        return 1
     except errors.RPCError as error:
         print(f"Telegram отклонил запрос ({type(error).__name__}).", file=sys.stderr)
         return 1
     finally:
-        await client.disconnect()
+        with suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(client.disconnect(), timeout=5)
 
 
 def secret(prompt: str) -> str:
