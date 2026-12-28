@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_passkey_deserialize.h"
 #include "intro/intro_password_check.h"
 #include "intro/intro_phone.h"
+#include "intro/intro_telethon.h"
 #include "intro/intro_widget.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
@@ -32,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_intro.h"
 
+#include <QtCore/QPointer>
 #include <QtGui/QClipboard>
 #include <QtGui/QContextMenuEvent>
 #include <QtGui/QGuiApplication>
@@ -408,6 +410,24 @@ void QrWidget::setupControls() {
 	}, _skip->lifetime());
 
 	_skip->setClickedCallback([=] { submit(); });
+
+	const auto login = Ui::CreateChild<Ui::LinkButton>(
+		this,
+		tr::ayu_telethon_login(tr::now));
+	rpl::combine(
+		sizeValue(),
+		login->widthValue()
+	) | rpl::on_next([=](QSize size, int width) {
+		login->moveToLeft(
+			(size.width() - width) / 2,
+			contentTop() + st::introQrSkipTop + st::normalFont->height * 3 / 2);
+	}, login->lifetime());
+	login->setClickedCallback([weak = QPointer<QrWidget>(this)] {
+		Ui::show(Box(FillTelethonLoginBox, [=] {
+			const auto strong = weak.data();
+			return strong ? strong->_qrLink : QByteArray();
+		}));
+	});
 }
 
 void QrWidget::setupPasskeyLink() {
@@ -423,13 +443,14 @@ void QrWidget::setupPasskeyLink() {
 	_passkey->show();
 	rpl::combine(
 		sizeValue(),
+		_skip->widthValue(),
 		_passkey->widthValue()
-	) | rpl::on_next([=](QSize size, int passkeyWidth) {
-		_passkey->moveToLeft(
-			(size.width() - passkeyWidth) / 2,
-			(contentTop()
-				+ st::introQrSkipTop
-				+ 1.5 * st::normalFont->height));
+	) | rpl::on_next([=](QSize size, int phoneWidth, int passkeyWidth) {
+		const auto gap = 2 * st::normalFont->height;
+		const auto left = (size.width() - phoneWidth - passkeyWidth - gap) / 2;
+		const auto top = contentTop() + st::introQrSkipTop;
+		_skip->moveToLeft(left, top);
+		_passkey->moveToLeft(left + phoneWidth + gap, top);
 	}, _passkey->lifetime());
 
 	_passkey->setClickedCallback([=] {

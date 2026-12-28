@@ -1894,6 +1894,8 @@ PRIVATE
     intro/intro_phone.h
     intro/intro_qr.cpp
     intro/intro_qr.h
+    intro/intro_telethon.cpp
+    intro/intro_telethon.h
     intro/intro_signup.cpp
     intro/intro_signup.h
     intro/intro_step.cpp
