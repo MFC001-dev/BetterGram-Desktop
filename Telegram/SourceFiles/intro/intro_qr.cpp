@@ -26,10 +26,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/radial_animation.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/painter.h"
 
 #include "styles/style_intro.h"
+
+#include <QtGui/QClipboard>
+#include <QtGui/QContextMenuEvent>
+#include <QtGui/QGuiApplication>
 
 // AyuGram includes
 #include "main/main_domain.h"
@@ -66,7 +71,8 @@ namespace {
 [[nodiscard]] not_null<Ui::RpWidget*> PrepareQrWidget(
 		not_null<QWidget*> parent,
 		rpl::producer<QByteArray> codes,
-		rpl::producer<bool> active) {
+		rpl::producer<bool> active,
+		Fn<void(QPoint)> contextMenu) {
 	struct State {
 		explicit State(Fn<void()> callback)
 		: waiting(callback, st::defaultInfiniteRadialAnimation) {
@@ -97,8 +103,16 @@ namespace {
 			return tr::lng_intro_qr_title(tr::now);
 		}
 
+		Fn<void(QPoint)> showMenu;
+
+	protected:
+		void contextMenuEvent(QContextMenuEvent *event) override {
+			showMenu(event->globalPos());
+		}
+
 	};
 	auto result = Ui::CreateChild<QrWidget>(parent.get());
+	result->showMenu = std::move(contextMenu);
 	const auto state = result->lifetime().make_state<State>(
 		[=] { result->update(); });
 	state->waiting.start();
@@ -302,7 +316,23 @@ void QrWidget::setupControls() {
 	const auto code = PrepareQrWidget(
 		this,
 		_qrCodes.events(),
-		_qrActive.events());
+		_qrActive.events(),
+		[=](QPoint position) {
+			if (_qrLink.isEmpty()) {
+				return;
+			}
+			const auto menu = Ui::CreateChild<Ui::PopupMenu>(
+				this,
+				st::defaultPopupMenu);
+			menu->addAction(tr::ayu_bettergram_copy_telethon_login(tr::now), [=] {
+				if (!_qrLink.isEmpty()) {
+					_qrLinkCopied = true;
+					QGuiApplication::clipboard()->setText(
+						QString::fromLatin1(_qrLink));
+				}
+			});
+			menu->popup(position);
+		});
 	rpl::combine(
 		sizeValue(),
 		code->widthValue()
@@ -495,7 +525,9 @@ void QrWidget::showTokenError(const MTP::Error &error) {
 
 void QrWidget::showToken(const QByteArray &token) {
 	const auto encoded = token.toBase64(QByteArray::Base64UrlEncoding);
-	_qrCodes.fire_copy("tg://login?token=" + encoded);
+	clearLoginLink();
+	_qrLink = "tg://login?token=" + encoded;
+	_qrCodes.fire_copy(_qrLink);
 }
 
 void QrWidget::importTo(MTP::DcId dcId, const QByteArray &token) {
@@ -512,10 +544,12 @@ void QrWidget::importTo(MTP::DcId dcId, const QByteArray &token) {
 }
 
 void QrWidget::done(const MTPauth_Authorization &authorization) {
+	clearLoginLink();
 	finish(authorization);
 }
 
 void QrWidget::sendCheckPasswordRequest() {
+	clearLoginLink();
 	_requestId = api().request(MTPaccount_GetPassword(
 	)).done([=](const MTPaccount_Password &result) {
 		result.match([&](const MTPDaccount_password &data) {
@@ -567,7 +601,18 @@ void QrWidget::finished() {
 	cancelled();
 }
 
+void QrWidget::clearLoginLink() {
+	if (base::take(_qrLinkCopied)) {
+		const auto clipboard = QGuiApplication::clipboard();
+		if (clipboard->text() == QString::fromLatin1(_qrLink)) {
+			clipboard->clear();
+		}
+	}
+	_qrLink.clear();
+}
+
 void QrWidget::cancelled() {
+	clearLoginLink();
 	api().request(base::take(_requestId)).cancel();
 }
 

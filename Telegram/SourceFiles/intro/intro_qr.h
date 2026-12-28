@@ -50,8 +50,11 @@ private:
 	void showTokenError(const MTP::Error &error);
 	void importTo(MTP::DcId dcId, const QByteArray &token);
 	void showToken(const QByteArray &token);
+	void clearLoginLink();
 	void done(const MTPauth_Authorization &authorization);
 
+	QByteArray _qrLink;
+	bool _qrLinkCopied = false;
 	rpl::event_stream<QByteArray> _qrCodes;
 	rpl::event_stream<bool> _qrActive;
 	Ui::LinkButton *_skip = nullptr;

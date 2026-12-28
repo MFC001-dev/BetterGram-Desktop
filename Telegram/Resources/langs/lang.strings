@@ -10216,3 +10216,4 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "ayu_bettergram_pin_local" = "Закрепить на этом ПК";
 "ayu_bettergram_unpin_local" = "Открепить на этом ПК";
+"ayu_bettergram_copy_telethon_login" = "Скопировать ссылку входа для Telethon";
