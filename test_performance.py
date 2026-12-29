@@ -16,7 +16,7 @@ def section(text, begin, end):
     return text[start:text.index(end, start)]
 
 
-# Use the real schema, SQLite, ORM, transactions and std::erase_if logic.
+# Use the real schema, SQLite, ORM, transactions and archive logic.
 # Only the UI-owned HistoryItem fields and message mapping are simulated.
 batch_test = r"""
 #include <cassert>
@@ -27,8 +27,18 @@ batch_test = r"""
 #include "ayu/libs/sqlite/sqlite_orm.h"
 #define LOG(x) ((void)0)
 template<class T> using not_null = T;
-struct HistoryItem { int id; bool keep; };
-bool MarkDeletedForStorage(HistoryItem *item) { return item->keep; }
+struct HistoryItem {
+    int id;
+    bool eligible;
+    bool attachment = false;
+    bool retained = false;
+    int expiry = 0;
+    bool media() const { return attachment; }
+    int ttlDestroyAt() const { return expiry; }
+    void applyTTL(int value) { expiry = value; }
+    void setDeleted() { retained = true; }
+};
+bool isMessageSavable(HistoryItem *item) { return item->eligible; }
 void Map(HistoryItem *item, DeletedMessage &m) {
     m.messageId = item->id;
     if (item->id) m.text = std::to_string(item->id);
@@ -41,16 +51,9 @@ using StorageTest::storage;
 using StorageTest::databaseMutex;
 namespace AyuDatabase {
 using namespace sqlite_orm;
-""" + section(db, 'void addDeletedMessage(', 'std::vector<DeletedMessage> getDeletedMessages(') + section(db, 'void removeDeletedMessages(', 'void clearDeletedMessages(') + """
+""" + section(db, 'bool addDeletedMessage(', 'std::vector<DeletedMessage> getDeletedMessages(') + section(db, 'void removeDeletedMessages(', 'void clearDeletedMessages(') + section(db, 'bool purgeDeletedMessages(', '} // namespace AyuDatabase') + """
 }
-bool SaveDeletedMessage(HistoryItem *item) {
-    if (!MarkDeletedForStorage(item)) return false;
-    DeletedMessage m;
-    Map(item, m);
-    if (!m.text.empty()) AyuDatabase::addDeletedMessage(m);
-    return true;
-}
-""" + section(history, 'void saveDeletedMessages(', 'void addDeletedMessage(') + r"""
+""" + section(history, 'void saveDeletedMessages(', 'std::vector<AyuMessageBase> getDeletedMessages(') + r"""
 int main() {
     using namespace sqlite_orm;
     storage.sync_schema();
@@ -64,9 +67,16 @@ int main() {
         for (auto &item : items) pending.push_back(&item);
         auto start = std::chrono::steady_clock::now();
         if (batch) saveDeletedMessages(pending);
-        else std::erase_if(pending, SaveDeletedMessage);
+        else {
+            for (auto *item : pending) {
+                std::vector<HistoryItem*> single{item};
+                saveDeletedMessages(single);
+                assert(single.size() == 1 && single.front() == item);
+            }
+        }
         auto elapsed = std::chrono::steady_clock::now() - start;
-        assert(pending.empty());
+        assert(pending.size() == items.size());
+        for (const auto *item : pending) assert(!item->retained);
         auto rows = storage.get_all<DeletedMessage>(
             order_by(column<DeletedMessage>(&DeletedMessage::fakeId)));
         assert(rows.size() == items.size());
@@ -102,13 +112,16 @@ int main() {
             std::chrono::steady_clock::now() - deleteStart).count()
         << " ms, other accounts and chats preserved" << std::endl;
     storage.remove_all<DeletedMessage>();
-    HistoryItem empty{0,true}, skip{1,false}, saved{2,true};
-    std::vector<HistoryItem*> mixed{&skip,&empty,&saved};
+    HistoryItem empty{0,true}, skip{1,false}, saved{2,true}, image{8,true,true,false,42};
+    std::vector<HistoryItem*> mixed{&skip,&empty,&saved,&image};
     saveDeletedMessages(mixed);
-    assert(mixed.size()==1 && mixed.front()==&skip);
-    assert(storage.count<DeletedMessage>()==1);
+    assert((mixed == std::vector<HistoryItem*>{&skip, &saved}));
+    assert(empty.retained && image.retained && image.expiry == 0);
+    assert(!skip.retained && !saved.retained);
+    assert(storage.count<DeletedMessage>() == 2);
+    mixed = {&skip};
     saveDeletedMessages(mixed);
-    assert(mixed.size()==1);
+    assert(mixed.size() == 1);
     mixed.clear();
     saveDeletedMessages(mixed);
     sqlite3 *handle = nullptr;
@@ -120,10 +133,25 @@ int main() {
     HistoryItem a{3,true}, b{4,true}, c{5,true};
     mixed={&a,&b,&c};
     saveDeletedMessages(mixed);
+    assert((mixed == std::vector<HistoryItem*>{&a, &c}));
+    assert(!a.retained && b.retained && !c.retained);
     const auto rows = storage.get_all<DeletedMessage>(
         order_by(column<DeletedMessage>(&DeletedMessage::fakeId)));
-    assert(rows.size()==3 && rows[0].messageId==2 && rows[1].messageId==3 && rows[2].messageId==5);
-    std::cout << "PASS: partial batches, skipped and empty messages, rollback and per-row fallback" << std::endl;
+    assert(rows.size() == 4 && rows[0].messageId == 2 && rows[1].messageId == 8
+        && rows[2].messageId == 3 && rows[3].messageId == 5);
+    std::cout << "PASS: archive acknowledgement, attachment retention, rollback and per-row fallback" << std::endl;
+
+    DeletedMessage fresh{};
+    fresh.messageId = 20;
+    fresh.entityCreateDate = 100;
+    assert(AyuDatabase::addDeletedMessage(fresh));
+    EditedMessage edit{};
+    storage.insert(edit);
+    assert(AyuDatabase::purgeDeletedMessages(100));
+    const auto retained = storage.get_all<DeletedMessage>();
+    assert(retained.size() == 1 && retained.front().messageId == 20);
+    assert(storage.count<EditedMessage>() == 1);
+    std::cout << "PASS: archive cleanup preserves fresh rows and edited messages" << std::endl;
 }
 """
 
