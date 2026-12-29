@@ -277,10 +277,8 @@ public:
 
 	void validate();
 
-	[[nodiscard]] bool saveDeletedMessages() const { return _saveDeletedMessages.current(); }
+	[[nodiscard]] bool saveDeletedMessages() const { return true; }
 	[[nodiscard]] bool persistFilterCache() const { return _persistFilterCache.current(); }
-	[[nodiscard]] int deletedAutoPurgeDays() const { return _deletedAutoPurgeDays.current(); }
-	[[nodiscard]] int deletedAutoPurgeCount() const { return _deletedAutoPurgeCount.current(); }
 	[[nodiscard]] bool saveMessagesHistory() const { return _saveMessagesHistory.current(); }
 	[[nodiscard]] bool saveForBots() const { return _saveForBots.current(); }
 	[[nodiscard]] bool filtersEnabled() const { return _filtersEnabled.current(); }
@@ -372,10 +370,7 @@ public:
 	[[nodiscard]] bool singleCornerRadius() const { return _singleCornerRadius.current(); }
 	[[nodiscard]] bool streamerMode() const { return _streamerMode.current(); }
 
-	void setSaveDeletedMessages(bool val);
 	void setPersistFilterCache(bool val);
-	void setDeletedAutoPurgeDays(int val);
-	void setDeletedAutoPurgeCount(int val);
 	void setSaveMessagesHistory(bool val);
 	void setSaveForBots(bool val);
 	void setFiltersEnabled(bool val);
@@ -469,14 +464,8 @@ public:
 
 	[[nodiscard]] rpl::producer<bool> useGlobalGhostModeValue() const { return _useGlobalGhostMode.value(); }
 	[[nodiscard]] rpl::producer<bool> useGlobalGhostModeChanges() const { return _useGlobalGhostMode.changes(); }
-	[[nodiscard]] rpl::producer<bool> saveDeletedMessagesValue() const { return _saveDeletedMessages.value(); }
-	[[nodiscard]] rpl::producer<bool> saveDeletedMessagesChanges() const { return _saveDeletedMessages.changes(); }
 	[[nodiscard]] rpl::producer<bool> persistFilterCacheValue() const { return _persistFilterCache.value(); }
 	[[nodiscard]] rpl::producer<bool> persistFilterCacheChanges() const { return _persistFilterCache.changes(); }
-	[[nodiscard]] rpl::producer<int> deletedAutoPurgeDaysValue() const { return _deletedAutoPurgeDays.value(); }
-	[[nodiscard]] rpl::producer<int> deletedAutoPurgeDaysChanges() const { return _deletedAutoPurgeDays.changes(); }
-	[[nodiscard]] rpl::producer<int> deletedAutoPurgeCountValue() const { return _deletedAutoPurgeCount.value(); }
-	[[nodiscard]] rpl::producer<int> deletedAutoPurgeCountChanges() const { return _deletedAutoPurgeCount.changes(); }
 	[[nodiscard]] rpl::producer<bool> saveMessagesHistoryValue() const { return _saveMessagesHistory.value(); }
 	[[nodiscard]] rpl::producer<bool> saveMessagesHistoryChanges() const { return _saveMessagesHistory.changes(); }
 	[[nodiscard]] rpl::producer<bool> saveForBotsValue() const { return _saveForBots.value(); }
@@ -666,10 +655,7 @@ private:
 
 	[[nodiscard]] uint64 getOverriddenGhostUserId(uint64 userId) const { return _useGlobalGhostMode.current() ? 0 : userId; }
 
-	rpl::variable<bool> _saveDeletedMessages = true;
 	rpl::variable<bool> _persistFilterCache = true;
-	rpl::variable<int> _deletedAutoPurgeDays = 0;
-	rpl::variable<int> _deletedAutoPurgeCount = 0;
 	rpl::variable<bool> _saveMessagesHistory = true;
 	rpl::variable<bool> _saveForBots = false;
 	std::unordered_set<int64> _shadowBanIds;

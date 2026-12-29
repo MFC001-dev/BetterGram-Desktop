@@ -32,8 +32,8 @@ void addEditedMessage(const EditedMessage &message);
 [[nodiscard]] bool hasRevisions(ID userId, ID dialogId, ID messageId);
 void removeEditedMessage(ID fakeId);
 
-void addDeletedMessages(const std::vector<DeletedMessage> &messages);
-void addDeletedMessage(const DeletedMessage &message);
+std::vector<bool> addDeletedMessages(const std::vector<DeletedMessage> &messages);
+bool addDeletedMessage(const DeletedMessage &message);
 [[nodiscard]] std::vector<DeletedMessage> getDeletedMessages(
 	ID userId,
 	ID dialogId,
@@ -85,7 +85,7 @@ void setFilterCacheFingerprint(const std::string &fingerprint);
 [[nodiscard]] int getDeletedMessagesCount();
 [[nodiscard]] int getEditedMessagesCount();
 [[nodiscard]] int getSpyMessagesCount();
-void purgeDeletedMessages(int maxAgeDays, int maxCount);
+bool purgeDeletedMessages(int cutoff);
 
 void moveCurrentDatabase();
 

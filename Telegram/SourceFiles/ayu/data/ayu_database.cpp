@@ -395,28 +395,29 @@ void removeEditedMessage(ID fakeId) {
 	}
 }
 
-void addDeletedMessage(const DeletedMessage &message) {
+bool addDeletedMessage(const DeletedMessage &message) {
 	std::lock_guard lock(databaseMutex);
 	try {
 		storage.begin_transaction();
 		storage.insert(message);
 		storage.commit();
+		return true;
 	} catch (const std::exception &ex) {
 		try {
 			storage.rollback();
 		} catch (...) {
 		}
 		LOG(("Failed to save deleted message for some reason: %1").arg(ex.what()));
+		return false;
 	}
 }
 
-void addDeletedMessages(const std::vector<DeletedMessage> &messages) {
+std::vector<bool> addDeletedMessages(const std::vector<DeletedMessage> &messages) {
 	if (messages.empty()) {
-		return;
+		return {};
 	}
 	if (messages.size() == 1) {
-		addDeletedMessage(messages.front());
-		return;
+		return { addDeletedMessage(messages.front()) };
 	}
 	{
 		std::lock_guard lock(databaseMutex);
@@ -426,21 +427,24 @@ void addDeletedMessages(const std::vector<DeletedMessage> &messages) {
 				storage.insert(message);
 			}
 			storage.commit();
-			return;
+			return std::vector<bool>(messages.size(), true);
 		} catch (const std::exception &ex) {
 			LOG(("Could not save message batch: %1").arg(ex.what()));
 			try {
 				storage.rollback();
 			} catch (...) {
 				// The transaction outcome is unknown. Do not risk duplicating rows.
-				return;
+				return std::vector<bool>(messages.size(), false);
 			}
 		}
 	}
 	// Preserve the original per-row behavior if one row was rejected.
+	auto archived = std::vector<bool>();
+	archived.reserve(messages.size());
 	for (const auto &message : messages) {
-		addDeletedMessage(message);
+		archived.push_back(addDeletedMessage(message));
 	}
+	return archived;
 }
 
 std::vector<DeletedMessage> getDeletedMessages(
@@ -905,38 +909,15 @@ int getSpyMessagesCount() {
 	}
 }
 
-void purgeDeletedMessages(int maxAgeDays, int maxCount) {
-	if (maxAgeDays <= 0 && maxCount <= 0) {
-		return;
-	}
+bool purgeDeletedMessages(int cutoff) {
 	std::lock_guard lock(databaseMutex);
 	try {
-		storage.begin_transaction();
-		if (maxAgeDays > 0) {
-			const auto cutoff = int(base::unixtime::now()) - maxAgeDays * 24 * 3600;
-			storage.remove_all<DeletedMessage>(where(
-				column<DeletedMessage>(&DeletedMessage::entityCreateDate) < cutoff));
-		}
-		if (maxCount > 0) {
-			const auto excess = int(storage.count<DeletedMessage>()) - maxCount;
-			if (excess > 0) {
-				const auto oldest = storage.select(
-					columns(column<DeletedMessage>(&DeletedMessage::fakeId)),
-					order_by(column<DeletedMessage>(&DeletedMessage::fakeId)),
-					limit(excess));
-				for (const auto &row : oldest) {
-					storage.remove_all<DeletedMessage>(where(
-						column<DeletedMessage>(&DeletedMessage::fakeId) == std::get<0>(row)));
-				}
-			}
-		}
-		storage.commit();
+		storage.remove_all<DeletedMessage>(where(
+			column<DeletedMessage>(&DeletedMessage::entityCreateDate) < cutoff));
+		return true;
 	} catch (const std::exception &ex) {
-		try {
-			storage.rollback();
-		} catch (...) {
-		}
 		LOG(("Failed to purge deleted messages: %1").arg(ex.what()));
+		return false;
 	}
 }
 

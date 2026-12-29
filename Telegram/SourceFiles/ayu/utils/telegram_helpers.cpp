@@ -861,33 +861,16 @@ int getScheduleTime(int64 sumSize) {
 bool isMessageSavable(const not_null<HistoryItem*> item) {
 	const auto &settings = AyuSettings::getInstance();
 
-	if (!settings.saveDeletedMessages()) {
-		return false;
-	}
-
 	if (const auto possiblyBot = item->history()->peer->asUser()) {
 		return !possiblyBot->isBot() || settings.saveForBots();
 	}
 	return true;
 }
 
-bool MarkDeletedForStorage(not_null<HistoryItem*> item) {
-	if (!isMessageSavable(item)) {
-		return false;
-	}
-	if (item->ttlDestroyAt() > 0) {
-		item->applyTTL(0);
-	}
-	item->setDeleted();
-	return true;
-}
-
-bool SaveDeletedMessage(not_null<HistoryItem*> item) {
-	if (!MarkDeletedForStorage(item)) {
-		return false;
-	}
-	AyuMessages::addDeletedMessage(item);
-	return true;
+bool RetainDeletedMessageInHistory(not_null<HistoryItem*> item) {
+	auto pending = std::vector<not_null<HistoryItem*>>{ item };
+	AyuMessages::saveDeletedMessages(pending);
+	return pending.empty();
 }
 
 void resolvePeer(

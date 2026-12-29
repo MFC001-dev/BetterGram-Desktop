@@ -134,38 +134,53 @@ void removeEditedMessage(ID fakeId) {
 }
 
 void saveDeletedMessages(std::vector<not_null<HistoryItem*>> &pending) {
-	if (pending.size() < 2) {
-		std::erase_if(pending, SaveDeletedMessage);
-		return;
-	}
 	constexpr auto kBatchSize = 64;
 	auto batch = std::vector<DeletedMessage>();
-	std::erase_if(pending, [&](not_null<HistoryItem*> item) {
-		if (!MarkDeletedForStorage(item)) {
-			return false;
+	auto positions = std::vector<size_t>();
+	auto keepInHistory = std::vector<bool>(pending.size(), false);
+	const auto flush = [&] {
+		const auto archived = AyuDatabase::addDeletedMessages(batch);
+		for (auto i = size_t(0); i < archived.size(); ++i) {
+			if (!archived[i]) {
+				keepInHistory[positions[i]] = true;
+			}
+		}
+		batch.clear();
+		positions.clear();
+	};
+	for (auto i = size_t(0); i < pending.size(); ++i) {
+		const auto item = pending[i];
+		if (!isMessageSavable(item)) {
+			continue;
 		}
 		auto &message = batch.emplace_back();
 		Map(item, message);
+		// The archive can store captions, but it does not store attachments.
+		keepInHistory[i] = message.text.empty() || item->media();
 		if (message.text.empty()) {
 			batch.pop_back();
-		} else if (batch.size() == kBatchSize) {
-			AyuDatabase::addDeletedMessages(batch);
-			batch.clear();
+			continue;
 		}
-		return true;
-	});
-	AyuDatabase::addDeletedMessages(batch);
-}
-
-void addDeletedMessage(not_null<HistoryItem*> item) {
-	auto message = DeletedMessage();
-	Map(item, message);
-
-	if (message.text.empty()) {
-		return;
+		positions.push_back(i);
+		if (batch.size() == kBatchSize) {
+			flush();
+		}
 	}
+	flush();
 
-	AyuDatabase::addDeletedMessage(message);
+	auto toDestroy = pending.begin();
+	for (auto i = size_t(0); i < pending.size(); ++i) {
+		const auto item = pending[i];
+		if (keepInHistory[i]) {
+			if (item->ttlDestroyAt() > 0) {
+				item->applyTTL(0);
+			}
+			item->setDeleted();
+		} else {
+			*toDestroy++ = item;
+		}
+	}
+	pending.erase(toDestroy, pending.end());
 }
 
 std::vector<AyuMessageBase> getDeletedMessages(

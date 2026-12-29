@@ -579,12 +579,6 @@ void AyuSettings::validate() {
 	}
 }
 
-void AyuSettings::setSaveDeletedMessages(bool val) {
-	if (_saveDeletedMessages.current() == val) return;
-	_saveDeletedMessages = val;
-	save();
-}
-
 void AyuSettings::setSaveMessagesHistory(bool val) {
 	if (_saveMessagesHistory.current() == val) return;
 	_saveMessagesHistory = val;
@@ -594,18 +588,6 @@ void AyuSettings::setSaveMessagesHistory(bool val) {
 void AyuSettings::setPersistFilterCache(bool val) {
 	if (_persistFilterCache.current() == val) return;
 	_persistFilterCache = val;
-	save();
-}
-
-void AyuSettings::setDeletedAutoPurgeDays(int val) {
-	if (_deletedAutoPurgeDays.current() == val) return;
-	_deletedAutoPurgeDays = val;
-	save();
-}
-
-void AyuSettings::setDeletedAutoPurgeCount(int val) {
-	if (_deletedAutoPurgeCount.current() == val) return;
-	_deletedAutoPurgeCount = val;
 	save();
 }
 
@@ -1173,11 +1155,8 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 	j = nlohmann::json{
 		{"ghostModeSettings", ghostAccounts},
 		{"useGlobalGhostMode", s._useGlobalGhostMode.current()},
-		{"saveDeletedMessages", s._saveDeletedMessages.current()},
 		{"saveMessagesHistory", s._saveMessagesHistory.current()},
 		{"persistFilterCache", s._persistFilterCache.current()},
-		{"deletedAutoPurgeDays", s._deletedAutoPurgeDays.current()},
-		{"deletedAutoPurgeCount", s._deletedAutoPurgeCount.current()},
 		{"saveForBots", s._saveForBots.current()},
 		{"shadowBanIds", s._shadowBanIds},
 		{"filtersEnabled", s._filtersEnabled.current()},
@@ -1292,11 +1271,8 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	}
 
 	s._useGlobalGhostMode = ValueOr(j, "useGlobalGhostMode", defaults._useGlobalGhostMode.current());
-	s._saveDeletedMessages = ValueOr(j, "saveDeletedMessages", defaults._saveDeletedMessages.current());
 	s._saveMessagesHistory = ValueOr(j, "saveMessagesHistory", defaults._saveMessagesHistory.current());
 	s._persistFilterCache = ValueOr(j, "persistFilterCache", defaults._persistFilterCache.current());
-	s._deletedAutoPurgeDays = ValueOr(j, "deletedAutoPurgeDays", defaults._deletedAutoPurgeDays.current());
-	s._deletedAutoPurgeCount = ValueOr(j, "deletedAutoPurgeCount", defaults._deletedAutoPurgeCount.current());
 	s._saveForBots = ValueOr(j, "saveForBots", defaults._saveForBots.current());
 	s._shadowBanIds = ValueOr(j, "shadowBanIds", defaults._shadowBanIds);
 	s._filtersEnabled = ValueOr(j, "filtersEnabled", defaults._filtersEnabled.current());

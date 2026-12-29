@@ -12,6 +12,7 @@
 #include "base/timer.h"
 #include "base/unixtime.h"
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "data/data_user.h"
 #include "main/main_account.h"
 #include "main/main_domain.h"
@@ -50,23 +51,26 @@ void RunOnce() {
 		return;
 	}
 
-	// Hourly retention purge of the deleted-message archive.
-	static auto ticks = 0;
-	if (++ticks >= 1200) {
-		ticks = 0;
-		const auto &settings = AyuSettings::getInstance();
-		const auto days = settings.deletedAutoPurgeDays();
-		const auto count = settings.deletedAutoPurgeCount();
-		if (days > 0 || count > 0) {
-			AyuDatabase::purgeDeletedMessages(days, count);
+	constexpr auto kPurgeInterval = 30 * 24 * 60 * 60;
+	constexpr auto kLastPurgePref = "bettergram/deletedArchiveLastPurge";
+	const auto t = base::unixtime::now();
+	static auto nextCheck = crl::time(0);
+	if (crl::now() >= nextCheck) {
+		nextCheck = crl::now() + 60 * 60 * 1000;
+		auto &settings = Core::App().settings();
+		const auto now = quint64(t);
+		const auto lastPurge = settings.readPref<quint64>(kLastPurgePref, 0);
+		if (!lastPurge || lastPurge > now) {
+			settings.writePref<quint64>(kLastPurgePref, now);
+		} else if (now - lastPurge >= kPurgeInterval
+			&& AyuDatabase::purgeDeletedMessages(t - kPurgeInterval)) {
+			settings.writePref<quint64>(kLastPurgePref, now);
 		}
 	}
 
 	if (state.empty()) {
 		LateInit();
 	}
-
-	const auto t = base::unixtime::now();
 
 	for (const auto &[index, account] : Core::App().domain().accounts()) {
 		if (account) {

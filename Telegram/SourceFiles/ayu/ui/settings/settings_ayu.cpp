@@ -21,7 +21,6 @@
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QPushButton>
-#include <QtWidgets/QSpinBox>
 #include <QtWidgets/QVBoxLayout>
 #include "boxes/peer_list_box.h"
 #include "core/application.h"
@@ -672,44 +671,6 @@ void BuildGhostEssentials(SectionBuilder &builder) {
 	});
 }
 
-void ShowDeletedAutoPurgeSettings() {
-	auto &settings = AyuSettings::getInstance();
-	const auto dialog = new QDialog(QApplication::activeWindow());
-	dialog->setAttribute(Qt::WA_DeleteOnClose);
-	dialog->setWindowTitle(tr::ayu_DeletedAutoPurgeSettings(tr::now));
-	const auto layout = new QVBoxLayout(dialog);
-
-	const auto days = new QSpinBox(dialog);
-	days->setRange(0, 3650);
-	days->setValue(settings.deletedAutoPurgeDays());
-	const auto count = new QSpinBox(dialog);
-	count->setRange(0, 1000000000);
-	count->setValue(settings.deletedAutoPurgeCount());
-
-	const auto addRow = [&](const QString &text, QSpinBox *spin) {
-		layout->addWidget(new QLabel(text, dialog));
-		layout->addWidget(spin);
-	};
-	addRow(tr::ayu_AutoPurgeMaxAgeDays(tr::now), days);
-	addRow(tr::ayu_AutoPurgeMaxCount(tr::now), count);
-
-	const auto buttons = new QHBoxLayout();
-	layout->addLayout(buttons);
-	const auto save = new QPushButton(u"Save"_q, dialog);
-	buttons->addWidget(save);
-	const auto cancel = new QPushButton(tr::lng_cancel(tr::now), dialog);
-	buttons->addWidget(cancel);
-	QObject::connect(save, &QPushButton::clicked, dialog, [=, &settings] {
-		settings.setDeletedAutoPurgeDays(days->value());
-		settings.setDeletedAutoPurgeCount(count->value());
-		dialog->close();
-	});
-	QObject::connect(cancel, &QPushButton::clicked, dialog, [dialog] {
-		dialog->close();
-	});
-	dialog->open();
-}
-
 void ShowPrivacyReport() {
 	const auto dialog = new QDialog(QApplication::activeWindow());
 	dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -731,20 +692,13 @@ void ShowPrivacyReport() {
 			+ u"  edited revisions: "_q + QString::number(AyuDatabase::getEditedMessagesCount()) + u"\n"_q
 			+ u"  spy-read entries: "_q + QString::number(AyuDatabase::getSpyMessagesCount()) + u"\n"_q
 			+ u"  persisted filter evaluations: "_q + QString::number(AyuDatabase::getFilterCacheEntriesCount()) + u"\n\n"_q
-			+ u"Messages are stored unencrypted in ./tdata/ayudata.db and are "
-			  u"only protected by your OS account and the app passcode "
-			  u"(if set). Purge or clear below to reduce exposure."_q);
+			+ u"Messages are stored unencrypted in ./tdata/ayudata.db. "
+			  u"Every 30 days, BetterGram clears deleted messages archived more than 30 days ago."_q);
 	};
 	refresh();
 
 	const auto buttons = new QHBoxLayout();
 	layout->addLayout(buttons);
-	const auto purge = new QPushButton(u"Purge deleted older than 30 days"_q, dialog);
-	buttons->addWidget(purge);
-	QObject::connect(purge, &QPushButton::clicked, dialog, [=] {
-		AyuDatabase::purgeDeletedMessages(30, 0);
-		refresh();
-	});
 	const auto clearCache = new QPushButton(u"Clear filter cache"_q, dialog);
 	buttons->addWidget(clearCache);
 	QObject::connect(clearCache, &QPushButton::clicked, dialog, [=] {
@@ -764,12 +718,6 @@ void ShowPrivacyReport() {
 void BuildSpyEssentials(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 	builder.addSubsectionTitle(tr::ayu_SpyEssentialsHeader());
 
-	ayu.addSettingToggle({
-		.id = u"ayu/saveDeletedMessages"_q,
-		.title = tr::ayu_SaveDeletedMessages(),
-		.getter = &AyuSettings::saveDeletedMessages,
-		.setter = &AyuSettings::setSaveDeletedMessages,
-	});
 	ayu.addSettingToggle({
 		.id = u"ayu/saveMessagesHistory"_q,
 		.title = tr::ayu_SaveMessagesHistory(),
@@ -792,11 +740,6 @@ void BuildSpyEssentials(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		.setter = &AyuSettings::setSaveForBots,
 	});
 
-	builder.addButton({
-		.id = u"ayu/deletedAutoPurge"_q,
-		.title = tr::ayu_DeletedAutoPurgeSettings(),
-		.onClick = [] { ShowDeletedAutoPurgeSettings(); },
-	});
 	builder.addButton({
 		.id = u"ayu/privacyReport"_q,
 		.title = tr::ayu_PrivacyReport(),
