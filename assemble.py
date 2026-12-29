@@ -24,8 +24,8 @@ UPDATES = [
      '1e08d6068937212e8ee32b4155333a320551de15'),
     ('bettergram.patch.gz', '74071f34e7ac7bcee4dda6e9d1ab4a3d2557baeedba786f96256fdb2f625090d',
      '3869e11fcc1160bc9f5029a05959e25d11226481'),
-    ('features.patch.gz', '1ddfa8a7e1ba4ec3dd302487b77a240b65fbed04b764c423a26ff9641dc1073e',
-     '28ae0b6a879abd3e6816f9a9002202db8afef4b4'),
+    ('features.patch.gz', 'b4160c54704792ef6ab786cc9f243ef281ea7c1c62d11c3a7f304455130bf201',
+     'e13b3709f8e190b952f078f63f7fb4e0fc456bd9'),
 ]
 BASE_BRANCH = 'telegram-7.5.4'
 PORT_BRANCH = 'desktop'
@@ -61,7 +61,8 @@ RETIRED_FINAL_TREES = ('87e183b3caa1efc065e10a5a32e1cefe3e3da032',
                        'dec918fa5ad4a9b881bfdcdab778192654e0effc',
                        '0d75bd8fcb72541c3526000ae4887f3fd318232a',
                        '183f46851da9be5b346013c5fe4a7968eed978ad',
-                       '8bff30a6a70ccb8412bdc0895523880fd6403d6c')
+                       '8bff30a6a70ccb8412bdc0895523880fd6403d6c',
+                       '28ae0b6a879abd3e6816f9a9002202db8afef4b4')
 
 
 def git(*args, data=None, env=None):
