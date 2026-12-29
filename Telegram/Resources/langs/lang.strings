@@ -10226,13 +10226,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "ayu_telethon_login" = "Войти по .session Telethon";
 "ayu_telethon_choose" = "Выбрать файл .session";
-"ayu_telethon_instructions" = "Выбери файл сессии или вставь StringSession. Введи API ID и API Hash.";
+"ayu_telethon_instructions" = "Выбери файл сессии или вставь StringSession. Оставь API ID и API Hash пустыми, чтобы использовать данные BetterGram.";
 "ayu_telethon_check" = "Проверить сессию";
 "ayu_telethon_checking" = "Подключаемся к Telegram…";
 "ayu_telethon_confirm" = "Подтвердить вход";
 "ayu_telethon_confirm_id" = "Найдена сессия Telegram с ID {id}. Подтверди вход в BetterGram.";
 "ayu_telethon_qr_wait" = "Дождись обновления QR-кода и нажми «Подтвердить вход» ещё раз.";
-"ayu_telethon_check_fields" = "Укажи файл или StringSession. Проверь API ID и API Hash.";
+"ayu_telethon_check_fields" = "Укажи файл или StringSession. Оставь оба поля API пустыми или введи свою пару API ID и API Hash.";
 "ayu_telethon_python" = "Для входа нужен Python 3.11 или новее.";
 "ayu_telethon_install" = "Установи Telethon для Python командой py -m pip install telethon.";
 "ayu_telethon_string_placeholder" = "Или вставь StringSession";

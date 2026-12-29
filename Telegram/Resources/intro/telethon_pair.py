@@ -81,7 +81,7 @@ async def pair(request):
             return
         tell("ready", user_id=str(account.id))
         while True:
-            line = await asyncio.to_thread(sys.stdin.readline)
+            line = await asyncio.to_thread(sys.stdin.buffer.readline)
             if not line:
                 return
             token = base64.b64decode(line.strip(), altchars=b"-_", validate=True)
@@ -110,7 +110,8 @@ async def pair(request):
 
 if __name__ == "__main__":
     try:
-        asyncio.run(pair(json.loads(sys.stdin.readline())))
+        # Qt writes UTF-8 regardless of the current Windows code page.
+        asyncio.run(pair(json.loads(sys.stdin.buffer.readline())))
     except sqlite3.Error:
         tell("sqlite_error")
     except (OSError, ValueError):

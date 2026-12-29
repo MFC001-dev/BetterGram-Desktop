@@ -1,5 +1,6 @@
 #include "intro/intro_telethon.h"
 
+#include "config.h"
 #include "lang/lang_keys.h"
 #include "settings/cloud_password/settings_cloud_password_common.h"
 #include "ui/layers/generic_box.h"
@@ -91,9 +92,12 @@ void FillTelethonLoginBox(
 
 		const auto sessionText = stringSession->text().trimmed();
 		const auto hasFile = QFileInfo(state->path).isFile();
-		auto validId = false;
-		const auto id = apiId->getLastText().trimmed().toInt(&validId);
-		const auto hash = apiHash->text().trimmed();
+		const auto enteredId = apiId->getLastText().trimmed();
+		const auto enteredHash = apiHash->text().trimmed();
+		const auto useClientCredentials = enteredId.isEmpty() && enteredHash.isEmpty();
+		auto validId = useClientCredentials;
+		const auto id = useClientCredentials ? ApiId : enteredId.toInt(&validId);
+		const auto hash = useClientCredentials ? QString::fromLatin1(ApiHash) : enteredHash;
 		const auto hashPattern = QRegularExpression(u"^[A-Fa-f0-9]{32}$"_q);
 		if ((!hasFile && sessionText.isEmpty())
 			|| sessionText.size() > 4096
