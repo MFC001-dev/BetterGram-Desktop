@@ -13,9 +13,16 @@ def tell(status, **fields):
     print(json.dumps({"status": status, **fields}), flush=True)
 
 
-def local_session(path: Path):
+def parse_string_session(value):
     from telethon.sessions import StringSession
 
+    value = value.strip()
+    if not value or len(value) > 4096:
+        raise ValueError("Invalid StringSession length.")
+    return StringSession(value)
+
+
+def local_session(path: Path):
     with path.open("rb") as file:
         header = file.read(16)
         if header == b"SQLite format 3\x00":
@@ -23,11 +30,8 @@ def local_session(path: Path):
         # A string session is short. Limit the read before decoding text.
         data = header + file.read(4096 - len(header) + 1)
     if len(data) > 4096:
-        raise ValueError("Неподдерживаемый формат сессии.")
-    value = data.decode("utf-8-sig").strip()
-    if not value:
-        raise ValueError("Файл сессии пуст.")
-    return StringSession(value)
+        raise ValueError("Invalid StringSession length.")
+    return parse_string_session(data.decode("utf-8-sig"))
 
 
 async def pair(request):
@@ -37,28 +41,43 @@ async def pair(request):
         tell("missing_telethon")
         return
 
-    path = Path(request["path"])
-    if path.suffix != ".session" or not path.is_file():
-        tell("invalid_session")
+    value = request.get("string_session", "")
+    try:
+        if value:
+            session = parse_string_session(value)
+        else:
+            path = Path(request["path"])
+            if not path.is_file():
+                tell("unreadable_file")
+                return
+            session = local_session(path)
+    except OSError:
+        tell("unreadable_file")
+        return
+    except (ValueError, struct.error):
+        tell("invalid_format")
         return
 
     try:
-        session = local_session(path)
-    except (ValueError, struct.error):
-        tell("invalid_session")
+        client = TelegramClient(
+            session, request["api_id"], request["api_hash"],
+            receive_updates=False, request_retries=0, connection_retries=0,
+            flood_sleep_threshold=0,
+        )
+    except sqlite3.Error:
+        tell("sqlite_error")
         return
-
-    client = TelegramClient(
-        session, request["api_id"], request["api_hash"],
-        receive_updates=False, request_retries=0, connection_retries=0,
-        flood_sleep_threshold=0,
-    )
     client.session.save_entities = False
+    stage = "connect"
     try:
         await asyncio.wait_for(client.connect(), 20)
+        stage = "account"
         account = await asyncio.wait_for(client.get_me(), 15)
-        if not account or account.bot:
-            tell("invalid_session")
+        if not account:
+            tell("unauthorized")
+            return
+        if account.bot:
+            tell("bot_session")
             return
         tell("ready", user_id=str(account.id))
         while True:
@@ -66,6 +85,7 @@ async def pair(request):
             if not line:
                 return
             token = base64.b64decode(line.strip(), altchars=b"-_", validate=True)
+            stage = "confirm"
             try:
                 await asyncio.wait_for(
                     client(functions.auth.AcceptLoginTokenRequest(token)), 15
@@ -74,6 +94,12 @@ async def pair(request):
                 tell("expired")
                 continue
             break
+    except errors.UnauthorizedError:
+        tell("unauthorized")
+        return
+    except TimeoutError:
+        tell("timeout", stage=stage)
+        return
     except errors.RPCError:
         tell("telegram_error")
         return
@@ -85,5 +111,7 @@ async def pair(request):
 if __name__ == "__main__":
     try:
         asyncio.run(pair(json.loads(sys.stdin.readline())))
-    except (TimeoutError, OSError, ValueError, sqlite3.Error):
+    except sqlite3.Error:
+        tell("sqlite_error")
+    except (OSError, ValueError):
         tell("connection_error")

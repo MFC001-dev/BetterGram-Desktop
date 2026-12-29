@@ -51,13 +51,17 @@ void FillTelethonLoginBox(
 			box,
 			tr::ayu_telethon_choose(tr::now),
 			QString(),
-			u"Telethon (*.session)"_q);
+			u"Telethon (*.session *.txt);;All files (*)"_q);
 		if (weak && !path.isEmpty()) {
 			state->path = path;
 			choose->setText(QFileInfo(path).fileName());
 		}
 	});
 
+	const auto stringSession = Settings::CloudPassword::AddPasswordField(
+		box->verticalLayout(),
+		tr::ayu_telethon_string_placeholder(),
+		QString());
 	const auto apiId = box->addRow(object_ptr<Ui::InputField>(
 		box,
 		st::defaultInputField,
@@ -85,11 +89,14 @@ void FillTelethonLoginBox(
 			return;
 		}
 
+		const auto sessionText = stringSession->text().trimmed();
+		const auto hasFile = QFileInfo(state->path).isFile();
 		auto validId = false;
 		const auto id = apiId->getLastText().trimmed().toInt(&validId);
 		const auto hash = apiHash->text().trimmed();
 		const auto hashPattern = QRegularExpression(u"^[A-Fa-f0-9]{32}$"_q);
-		if (!QFileInfo(state->path).isFile()
+		if ((!hasFile && sessionText.isEmpty())
+			|| sessionText.size() > 4096
 			|| !validId
 			|| id <= 0
 			|| !hashPattern.match(hash).hasMatch()) {
@@ -115,6 +122,7 @@ void FillTelethonLoginBox(
 		const auto process = new QProcess(box);
 		state->process = process;
 		choose->setDisabled(true);
+		stringSession->setDisabled(true);
 		apiId->setDisabled(true);
 		apiHash->setDisabled(true);
 		state->notice = tr::ayu_telethon_checking(tr::now);
@@ -136,8 +144,23 @@ void FillTelethonLoginBox(
 					return;
 				} else if (status == u"missing_telethon"_q) {
 					state->notice = tr::ayu_telethon_install(tr::now);
-				} else if (status == u"invalid_session"_q) {
-					state->notice = tr::ayu_telethon_invalid_session(tr::now);
+				} else if (status == u"invalid_format"_q) {
+					state->notice = tr::ayu_telethon_invalid_format(tr::now);
+				} else if (status == u"unreadable_file"_q) {
+					state->notice = tr::ayu_telethon_unreadable_file(tr::now);
+				} else if (status == u"sqlite_error"_q) {
+					state->notice = tr::ayu_telethon_sqlite_error(tr::now);
+				} else if (status == u"unauthorized"_q) {
+					state->notice = tr::ayu_telethon_unauthorized(tr::now);
+				} else if (status == u"bot_session"_q) {
+					state->notice = tr::ayu_telethon_bot_session(tr::now);
+				} else if (status == u"timeout"_q) {
+					const auto stage = message.value("stage").toString();
+					state->notice = (stage == u"connect"_q)
+						? tr::ayu_telethon_connect_timeout(tr::now)
+						: (stage == u"account"_q)
+						? tr::ayu_telethon_account_timeout(tr::now)
+						: tr::ayu_telethon_confirm_timeout(tr::now);
 				} else {
 					state->notice = tr::ayu_telethon_failed(tr::now);
 				}
@@ -148,6 +171,7 @@ void FillTelethonLoginBox(
 			state->canConfirm = false;
 			state->action = tr::ayu_telethon_check(tr::now);
 			choose->setDisabled(false);
+			stringSession->setDisabled(false);
 			apiId->setDisabled(false);
 			apiHash->setDisabled(false);
 			process->deleteLater();
@@ -166,13 +190,15 @@ void FillTelethonLoginBox(
 		});
 
 		const auto request = QJsonDocument(QJsonObject{
-			{ "path", state->path },
+			{ "path", sessionText.isEmpty() ? state->path : QString() },
+			{ "string_session", sessionText },
 			{ "api_id", id },
 			{ "api_hash", hash },
 		}).toJson(QJsonDocument::Compact) + '\n';
 		QObject::connect(process, &QProcess::started, box, [process, request] {
 			process->write(request);
 		}, Qt::SingleShotConnection);
+		stringSession->clear();
 		apiHash->clear();
 		args << u"-E"_q << u"-P"_q << u"-c"_q << QString::fromUtf8(source.readAll());
 		process->start(python, args);

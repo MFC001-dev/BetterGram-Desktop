@@ -10226,14 +10226,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "ayu_telethon_login" = "Войти по .session Telethon";
 "ayu_telethon_choose" = "Выбрать файл .session";
-"ayu_telethon_instructions" = "Выбери свою сессию Telethon и введи API ID и API Hash. Лучше закрыть программу, которая использует этот файл.";
+"ayu_telethon_instructions" = "Выбери файл сессии или вставь StringSession. Введи API ID и API Hash.";
 "ayu_telethon_check" = "Проверить сессию";
 "ayu_telethon_checking" = "Подключаемся к Telegram…";
 "ayu_telethon_confirm" = "Подтвердить вход";
 "ayu_telethon_confirm_id" = "Найдена сессия Telegram с ID {id}. Подтверди вход в BetterGram.";
 "ayu_telethon_qr_wait" = "Дождись обновления QR-кода и нажми «Подтвердить вход» ещё раз.";
-"ayu_telethon_check_fields" = "Выбери файл .session и проверь API ID и API Hash.";
+"ayu_telethon_check_fields" = "Укажи файл или StringSession. Проверь API ID и API Hash.";
 "ayu_telethon_python" = "Для входа нужен Python 3.11 или новее.";
 "ayu_telethon_install" = "Установи Telethon для Python командой py -m pip install telethon.";
-"ayu_telethon_invalid_session" = "Нужен файл .session с активной сессией пользователя Telegram.";
+"ayu_telethon_string_placeholder" = "Или вставь StringSession";
+"ayu_telethon_invalid_format" = "Формат сессии не распознан.";
+"ayu_telethon_unreadable_file" = "Не удалось открыть выбранный файл.";
+"ayu_telethon_sqlite_error" = "Не удалось прочитать базу Telethon.";
+"ayu_telethon_unauthorized" = "Telegram не подтвердил авторизацию сессии.";
+"ayu_telethon_bot_session" = "Это сессия бота. Нужна сессия пользователя.";
+"ayu_telethon_connect_timeout" = "Telegram не ответил при подключении.";
+"ayu_telethon_account_timeout" = "Истекло время проверки аккаунта.";
+"ayu_telethon_confirm_timeout" = "Истекло время подтверждения входа.";
 "ayu_telethon_failed" = "Не удалось подтвердить сессию. Проверь подключение и закрой другие программы, использующие этот файл.";
