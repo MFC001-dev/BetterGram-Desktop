@@ -20,11 +20,11 @@
           "fill" : "automatic",
           "glass" : false,
           "hidden" : false,
-          "image-name" : "app.svg",
+          "image-name" : "app.png",
           "name" : "app",
           "opacity" : 1,
           "position" : {
-            "scale" : 0.95,
+            "scale" : 3.5,
             "translation-in-points" : [
               0,
               0

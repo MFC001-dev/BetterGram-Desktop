@@ -17,11 +17,11 @@
           "blend-mode" : "normal",
           "fill" : "automatic",
           "glass" : false,
-          "image-name" : "app.svg",
+          "image-name" : "app.png",
           "name" : "app",
           "opacity" : 1,
           "position" : {
-            "scale" : 0.75,
+            "scale" : 3.5,
             "translation-in-points" : [
               0,
               0

@@ -20,7 +20,7 @@
           "image-name" : "app.png",
           "name" : "app",
           "position" : {
-            "scale" : 3.33,
+            "scale" : 3.5,
             "translation-in-points" : [
               -10,
               25

@@ -11,7 +11,9 @@
 
 #include "styles/style_ayu_styles.h"
 
-#include <QSvgRenderer>
+#include <QtCore/QFile>
+#include <QtCore/QSaveFile>
+#include <QtGui/QPainter>
 
 namespace AyuAssets {
 namespace {
@@ -35,53 +37,19 @@ QImage LastLoadedPad;
 		iconSize.width(),
 		iconSize.height());
 
-	const auto pngPath = u":/gui/art/ayu/%1/app.png"_q.arg(name);
-	if (QFile::exists(pngPath)) {
-		const auto loaded = QImage(pngPath).scaled(
-			iconSize,
-			Qt::KeepAspectRatio,
-			Qt::SmoothTransformation);
-		auto res = QImage(
-			resultImageSize * style::DevicePixelRatio(),
-			QImage::Format_ARGB32_Premultiplied);
-		res.setDevicePixelRatio(style::DevicePixelRatio());
-		res.fill(Qt::transparent);
-		{
-			auto p = QPainter(&res);
-			p.drawImage(iconRect, loaded);
-		}
-		return res;
-	}
-
-	const auto svgPath = u":/gui/art/ayu/%1/app.svg"_q.arg(name);
-	if (!QFile::exists(svgPath)) {
+	const auto source = QImage(u":/gui/art/ayu/%1/app.png"_q.arg(name));
+	if (source.isNull()) {
 		return {};
 	}
-
-	auto svg = QSvgRenderer(svgPath);
 	auto image = QImage(
 		resultImageSize * style::DevicePixelRatio(),
 		QImage::Format_ARGB32_Premultiplied);
 	image.setDevicePixelRatio(style::DevicePixelRatio());
 	image.fill(Qt::transparent);
 	{
-		auto p = QPainter(&image);
-
-		auto path = QPainterPath();
-		path.addRoundedRect(
-			iconRect,
-			iconSize.width() / 2.0f,
-			iconSize.height() / 2.0f);
-
-		p.save();
-
-		p.setRenderHint(QPainter::Antialiasing, true);
-		p.setClipPath(path);
-		p.setRenderHint(QPainter::Antialiasing, false);
-
-		svg.render(&p, iconRect);
-
-		p.restore();
+		auto painter = QPainter(&image);
+		painter.setRenderHint(QPainter::SmoothPixmapTransform);
+		painter.drawImage(iconRect, source);
 	}
 	return image;
 }
@@ -102,25 +70,33 @@ void LoadIcons() {
 
 QString appIcoPath() {
 	const auto &settings = AyuSettings::getInstance();
+	// Use a new path so Explorer refreshes previously cached shortcut icons.
 	return cWorkingDir()
 		+ u"tdata/BetterGram-"_q
 		+ settings.appIcon()
-		+ u".ico"_q;
+		+ u"-v2.ico"_q;
 }
 
 void loadAppIco() {
 	const auto &settings = AyuSettings::getInstance();
-	const auto iconPath = appIcoPath();
-
-	auto f = QFile(iconPath);
-	if (f.exists()) {
-		f.setPermissions(QFile::WriteOther);
-		f.remove();
+	auto source = QFile(u":/gui/art/ayu/%1/app_icon.ico"_q.arg(settings.appIcon()));
+	if (!source.open(QIODevice::ReadOnly)) {
+		return;
 	}
-	f.close();
-	QFile::copy(
-		u":/gui/art/ayu/%1/app_icon.ico"_q.arg(settings.appIcon()),
-		iconPath);
+	const auto bytes = source.readAll();
+	const auto path = appIcoPath();
+	{
+		auto current = QFile(path);
+		if (current.open(QIODevice::ReadOnly) && current.readAll() == bytes) {
+			return;
+		}
+	}
+	auto target = QSaveFile(path);
+	if (!bytes.isEmpty()
+		&& target.open(QIODevice::WriteOnly)
+		&& target.write(bytes) == bytes.size()) {
+		target.commit();
+	}
 }
 
 QImage loadPreview(const QString &name) {
