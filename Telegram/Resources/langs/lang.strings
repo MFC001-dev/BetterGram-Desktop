@@ -10244,4 +10244,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_telethon_connect_timeout" = "Telegram не ответил при подключении.";
 "ayu_telethon_account_timeout" = "Истекло время проверки аккаунта.";
 "ayu_telethon_confirm_timeout" = "Истекло время подтверждения входа.";
+"ayu_telethon_connection_error" = "Telethon потерял соединение с Telegram. Проверь подключение и повтори вход.";
+"ayu_telethon_api_credentials" = "Telegram отклонил API ID или API Hash. Проверь пару API.";
+"ayu_telethon_qr_rejected" = "Telegram отклонил подтверждение QR. Открой форму и попробуй с новым QR-кодом.";
+"ayu_telethon_account_rejected" = "Telegram отклонил запрос Telethon при проверке аккаунта.";
 "ayu_telethon_failed" = "Не удалось подтвердить сессию. Проверь подключение и закрой другие программы, использующие этот файл.";

@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+from contextlib import suppress
 import json
 from pathlib import Path
 import sqlite3
@@ -84,7 +85,11 @@ async def pair(request):
             line = await asyncio.to_thread(sys.stdin.buffer.readline)
             if not line:
                 return
-            token = base64.b64decode(line.strip(), altchars=b"-_", validate=True)
+            try:
+                token = base64.b64decode(line.strip(), altchars=b"-_", validate=True)
+            except ValueError:
+                tell("expired")
+                continue
             stage = "confirm"
             try:
                 await asyncio.wait_for(
@@ -100,11 +105,19 @@ async def pair(request):
     except TimeoutError:
         tell("timeout", stage=stage)
         return
+    except errors.ApiIdInvalidError:
+        tell("api_credentials")
+        return
     except errors.RPCError:
-        tell("telegram_error")
+        tell("telegram_error", stage=stage)
+        return
+    except OSError:
+        tell("connection_error", stage=stage)
         return
     finally:
-        await client.disconnect()
+        # Cleanup failure must not undo a QR token Telegram already accepted.
+        with suppress(OSError, sqlite3.Error):
+            await client.disconnect()
     tell("accepted")
 
 

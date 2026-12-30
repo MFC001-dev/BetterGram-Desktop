@@ -34,6 +34,7 @@ void FillTelethonLoginBox(
 		rpl::variable<QString> notice;
 		rpl::variable<QString> action;
 		bool canConfirm = false;
+		bool helperReplied = false;
 	};
 	const auto state = box->lifetime().make_state<State>();
 	state->notice = tr::ayu_telethon_instructions(tr::now);
@@ -125,6 +126,7 @@ void FillTelethonLoginBox(
 
 		const auto process = new QProcess(box);
 		state->process = process;
+		state->helperReplied = false;
 		choose->setDisabled(true);
 		stringSession->setDisabled(true);
 		apiId->setDisabled(true);
@@ -135,6 +137,10 @@ void FillTelethonLoginBox(
 			while (process->canReadLine()) {
 				const auto message = QJsonDocument::fromJson(process->readLine()).object();
 				const auto status = message.value("status").toString();
+				if (status.isEmpty()) {
+					continue;
+				}
+				state->helperReplied = true;
 				if (status == u"ready"_q) {
 					state->canConfirm = true;
 					state->action = tr::ayu_telethon_confirm(tr::now);
@@ -158,6 +164,15 @@ void FillTelethonLoginBox(
 					state->notice = tr::ayu_telethon_unauthorized(tr::now);
 				} else if (status == u"bot_session"_q) {
 					state->notice = tr::ayu_telethon_bot_session(tr::now);
+				} else if (status == u"connection_error"_q) {
+					state->notice = tr::ayu_telethon_connection_error(tr::now);
+				} else if (status == u"api_credentials"_q) {
+					state->notice = tr::ayu_telethon_api_credentials(tr::now);
+				} else if (status == u"telegram_error"_q) {
+					const auto stage = message.value("stage").toString();
+					state->notice = (stage == u"confirm"_q)
+						? tr::ayu_telethon_qr_rejected(tr::now)
+						: tr::ayu_telethon_account_rejected(tr::now);
 				} else if (status == u"timeout"_q) {
 					const auto stage = message.value("stage").toString();
 					state->notice = (stage == u"connect"_q)
@@ -187,7 +202,9 @@ void FillTelethonLoginBox(
 			}
 		});
 		QObject::connect(process, &QProcess::finished, box, [=](int code, QProcess::ExitStatus exit) {
-			if (code != 0 || exit != QProcess::NormalExit) {
+			if (!state->helperReplied) {
+				state->notice = tr::ayu_telethon_python(tr::now);
+			} else if (state->canConfirm || code != 0 || exit != QProcess::NormalExit) {
 				state->notice = tr::ayu_telethon_failed(tr::now);
 			}
 			reset();
