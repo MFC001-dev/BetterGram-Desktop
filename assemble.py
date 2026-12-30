@@ -12,6 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 PINS = dict(line.split() for line in (ROOT / 'sources.lock').read_text().splitlines())
 TELEGRAM = PINS['telegramdesktop/tdesktop']
+PORT_BASE = PINS['BetterGram/port-base']
 AYU = PINS['AyuGram/AyuGramDesktop']
 PORT_TREE = '7eb26b931d9c0998ca5102905d8e7ea969f7cc18'
 PATCH_SHA = '44728e3a6ca130a5d54616867a64bf9f4d2ec37076471fba080aeb7d3f126951'
@@ -26,8 +27,10 @@ UPDATES = [
      '3869e11fcc1160bc9f5029a05959e25d11226481'),
     ('features.patch.gz', 'e2cccc2e3514d0f54f1a6ed7619f36798d5f0cabf4aad4eca8bbfbc3faa47446',
      '4367129677191d1a741660e0acaa30da44f4e9d5'),
+    ('telegram-760-port.patch.gz', '78a8f1a7d596db843406400d9c667083dc01d9d8e6017340be26262c16686159',
+     '5485dd4a5d1dbc36c7d6c4651e5779c82d9d96f3'),
 ]
-BASE_BRANCH = 'telegram-7.5.4'
+BASE_BRANCH = 'telegram-7.6.0'
 PORT_BRANCH = 'desktop'
 # Final trees already published on PORT_BRANCH by earlier pins of the last
 # patch. A verified snapshot may fast-forward from any chain tree or one of
@@ -79,6 +82,10 @@ def source_trees():
         raise SystemExit('The compressed patch does not match its SHA-256.')
     if git('rev-parse', TELEGRAM + ':Telegram/lib_ui') != PINS['desktop-app/lib_ui']:
         raise SystemExit('Unexpected upstream UI revision.')
+    if git('rev-parse', PORT_BASE + ':Telegram/lib_ui') != PINS['BetterGram/port-base-lib_ui']:
+        raise SystemExit('Unexpected historical UI revision.')
+    if git('rev-parse', TELEGRAM + ':Telegram/lib_tl') != PINS['desktop-app/lib_tl']:
+        raise SystemExit('Unexpected upstream TL revision.')
     workflows = git('rev-parse', 'HEAD:.github/workflows')
     with tempfile.TemporaryDirectory() as tmp:
         index = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / 'index'))
@@ -96,7 +103,7 @@ def source_trees():
         stage('update-index', '--force-remove', '--', *paths)
         base = with_local_workflows()
 
-        stage('read-tree', TELEGRAM)
+        stage('read-tree', PORT_BASE)
         stage('apply', '--cached', '--whitespace=nowarn', '-', data=gzip.decompress(archive))
         actual = stage('write-tree')
         if actual != PORT_TREE:
@@ -152,14 +159,13 @@ def publish(base, port):
                 git('read-tree', '--prefix=.github/workflows/', workflows, env=env)
                 tree = git('write-tree', env=env)
             parent = existing
-            message = ('Build BetterGram for Windows, batch SQLite writes and bound filter misses; '
-                       'persist filter cache and deleted-message tools')
+            message = f'Update verified BetterGram source snapshot\n\nTelegram Desktop: {TELEGRAM}'
         return git('commit-tree', tree, '-p', parent, '-m', message)
 
     baseline = ensure_branch(
-        BASE_BRANCH, base, 'HEAD', f'Import Telegram Desktop 7.5.4\n\nSource: telegramdesktop/tdesktop@{TELEGRAM}')
+        BASE_BRANCH, base, 'HEAD', f'Import Telegram Desktop 7.6.0\n\nSource: telegramdesktop/tdesktop@{TELEGRAM}')
     merged = ensure_branch(
-        PORT_BRANCH, port, baseline, f'Port AyuGram to Telegram Desktop 7.5.4\n\nSource: AyuGram/AyuGramDesktop@{AYU}\nUI: {PINS["desktop-app/lib_ui"]} + {PINS["AyuGram/lib_ui"]}')
+        PORT_BRANCH, port, baseline, f'Port AyuGram to Telegram Desktop 7.6.0\n\nSource: AyuGram/AyuGramDesktop@{AYU}\nUI: {PINS["desktop-app/lib_ui"]} + {PINS["AyuGram/lib_ui"]}')
     git('push', '--atomic', 'origin', baseline + ':refs/heads/' + BASE_BRANCH,
         merged + ':refs/heads/' + PORT_BRANCH)
     print(f'{BASE_BRANCH} {baseline}\n{PORT_BRANCH} {merged}')
