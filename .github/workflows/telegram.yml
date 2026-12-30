@@ -20,8 +20,11 @@ jobs:
         run: |
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runners only' }
           Remove-Item 'C:\Android\android-sdk','C:\ghcup','C:\vcpkg','C:\Program Files\LLVM','C:\Miniconda','C:\hostedtoolcache\windows\Go*','C:\hostedtoolcache\windows\PyPy*','C:\hostedtoolcache\windows\Ruby*','C:\hostedtoolcache\windows\Java_*' -Recurse -Force -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Path "$env:USERPROFILE\TBuild\Libraries\win64" -Force
-          New-Item -ItemType Junction -Path TBuild -Target "$env:USERPROFILE\TBuild"
+          # MSVC resolves relative object paths from the compiler working directory.
+          # Match the BetterGram job's short physical root and cache junctions.
+          New-Item -ItemType Directory -Path "C:\b\Libraries\win64" -Force
+          New-Item -ItemType Junction -Path TBuild -Target "C:\b"
+          New-Item -ItemType Junction -Path "$env:USERPROFILE\TBuild" -Target "C:\b"
           git config --global core.longpaths true
           git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git config --global user.name 'github-actions[bot]'
@@ -65,7 +68,7 @@ jobs:
         run: |
           nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
           nuget sources Add -Source https://api.nuget.org/v3/index.json
-          call TBuild\td\Telegram\build\prepare\win.bat skip-release silent || exit /b 1
+          call C:\b\td\Telegram\build\prepare\win.bat skip-release silent || exit /b 1
       - name: Trim build intermediates
         shell: bash
         working-directory: TBuild
@@ -73,7 +76,7 @@ jobs:
           bash td/Telegram/build/libraries_prune.sh Libraries/win64 tdesktop_rust/out -name '*.lib' -o -name '*.a' -o -name '*.dll' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
           df -h .
       - name: Build unmodified Telegram Desktop 7.6.0
-        working-directory: TBuild/td
+        working-directory: C:\b\td
         shell: cmd
         run: |
           python .agents\skills\process-inbox\scripts\workspace.py build-wait
