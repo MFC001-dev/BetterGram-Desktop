@@ -48,7 +48,7 @@ jobs:
             .head_repository.full_name == $repo and .head_branch == "main" and
             (.event == "push" or .event == "workflow_dispatch") and
             .conclusion == "success"' <<< "$meta"
-          gh run download "$RUN_ID" -n Telegram-7.5.4-x64-debug -D "$RUNNER_TEMP/baseline"
+          gh run download "$RUN_ID" -n Telegram-7.6.0-x64-debug -D "$RUNNER_TEMP/baseline"
           td=$(awk '$1=="telegramdesktop/tdesktop"{print $2}' sources.lock)
           cd "$RUNNER_TEMP/baseline"
           sha256sum -c SHA256SUMS
@@ -67,7 +67,8 @@ jobs:
           set -euo pipefail
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git config user.name 'github-actions[bot]'
-          git fetch --depth=1 --no-tags https://github.com/telegramdesktop/tdesktop.git "$(awk 'NR==1{print $2}' sources.lock)"
+          awk '$1 == "telegramdesktop/tdesktop" || $1 == "BetterGram/port-base" {print $2}' sources.lock |
+            xargs git fetch --depth=1 --no-tags https://github.com/telegramdesktop/tdesktop.git
           python3 assemble.py --publish
   windows:
     needs: sources
@@ -130,7 +131,7 @@ jobs:
         working-directory: TBuild
         run: |
           set -euo pipefail
-          test "$KEY" = "win64-debug-v1-be80088b699f1e9e3f1a1c1f9cc7302d97978441-${VCToolsVersion}-${WindowsSDKVersion%\\}"
+          test "$KEY" = "win64-debug-v1-9c7a5c6e2981217889822d18931b10a25316fadd-${VCToolsVersion}-${WindowsSDKVersion%\\}"
           test "$(git -C td rev-parse HEAD)" = "$REVISION"
           echo "$DIGEST  libraries.sha256" | sha256sum -c -
           find Libraries/win64 -type f \( -iname '*.lib' -o -iname '*.a' -o -iname '*.dll' \) -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > actual.sha256
@@ -185,7 +186,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'BetterGram API verification failed' }
           Remove-Item Env:TELEGRAM_API_HASH
           $info = (Get-Item out/Debug/BetterGram.exe).VersionInfo
-          if ($info.ProductName -cne 'BetterGram' -or $info.OriginalFilename -cne 'BetterGram.exe') {
+          if ($info.ProductName -cne 'BetterGram' -or $info.OriginalFilename -cne 'BetterGram.exe' -or
+              $info.FileVersion -cne '7.6.0.0' -or $info.ProductVersion -cne '7.6.0.0') {
             throw 'Unexpected BetterGram version resource'
           }
           'Personal Telegram API configured and hash verified in BetterGram.exe. Test API disabled. BetterGram Windows product metadata verified.' >> $env:GITHUB_STEP_SUMMARY
@@ -225,7 +227,7 @@ jobs:
           }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: BetterGram-7.5.4-x64-debug
+          name: BetterGram-7.6.0-x64-debug
           path: result/
           if-no-files-found: error
           retention-days: 14
@@ -261,7 +263,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh run download "$GITHUB_RUN_ID" -n BetterGram-7.5.4-x64-debug -D BetterGram
+          gh run download "$GITHUB_RUN_ID" -n BetterGram-7.6.0-x64-debug -D BetterGram
           (
             cd BetterGram
             test "$(head -n1 source.txt)" = "$REVISION"
@@ -273,8 +275,8 @@ jobs:
             test ! -d tdata
             test -z "$(find . -type l -print -quit)"
           )
-          archive="BetterGram-7.5.4-win-x64-$GITHUB_RUN_NUMBER.zip"
-          tag="v7.5.4-bettergram.$GITHUB_RUN_NUMBER"
+          archive="BetterGram-7.6.0-win-x64-$GITHUB_RUN_NUMBER.zip"
+          tag="v7.6.0-bettergram.$GITHUB_RUN_NUMBER"
           (
             cd BetterGram
             mkdir -p modules/licenses
@@ -302,7 +304,7 @@ jobs:
 
           Распакуйте ZIP целиком в отдельную папку. Запустите BetterGram.exe. Сохраните рядом папку modules. Для проверки используйте отдельный профиль. В EXE встроены параметры личного приложения Telegram. Не распространяйте архив.
 
-          Основа — Telegram Desktop 7.5.4 и код AyuGram Desktop 7.5.1. Снят локальный лимит аккаунтов. Серверные правила Telegram остаются в силе.
+          Основа — Telegram Desktop 7.6.0 и код AyuGram Desktop 7.5.1. Снят локальный лимит аккаунтов. Серверные правила Telegram остаются в силе.
 
           Записи удалённых сообщений объединены в транзакции до 64 строк. Кэш отрицательных результатов фильтров ограничен 8192 записями.
 
@@ -313,6 +315,6 @@ jobs:
 
           [Сборка и проверки]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)
           EOF
-          gh release create "$tag" "$archive" --target "$REVISION" --prerelease --draft --title "BetterGram 7.5.4 · Windows x64 · #$GITHUB_RUN_NUMBER" --notes-file notes.md
+          gh release create "$tag" "$archive" --target "$REVISION" --prerelease --draft --title "BetterGram 7.6.0 · Windows x64 · #$GITHUB_RUN_NUMBER" --notes-file notes.md
           gh release view "$tag" --json url,assets,isPrerelease --jq '.url, .assets[].name' >> "$GITHUB_STEP_SUMMARY"
           echo "SHA-256 $hash" >> "$GITHUB_STEP_SUMMARY"
