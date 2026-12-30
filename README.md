@@ -1,6 +1,6 @@
 # BetterGram для Windows x64
 
-BetterGram — это клон [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop), перенесённый на новую версию [Telegram Desktop 7.5.4](https://github.com/telegramdesktop/tdesktop/commit/be80088b699f1e9e3f1a1c1f9cc7302d97978441). Ветка `main` содержит сценарии сборки и патч: изменения AyuGram (базой взят [AyuGram Desktop 7.5.1](https://github.com/AyuGram/AyuGramDesktop/commit/b4ae06c3e4b9831027c863e5dbb0a70fe8b66404)) поверх свежего Telegram Desktop 7.5.4. Поверх AyuGram добавлены история удалённых сообщений с экспортом, устойчивый кэш фильтров в SQLite и менеджер нескольких аккаунтов. Это экспериментальная сборка с личным Telegram API, без цифровой подписи и автообновления. В Windows у BetterGram своё имя, идентификатор приложения и путь по умолчанию в AppData. Значки и часть ссылок сохранены от AyuGram.
+BetterGram — это клон [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop), перенесённый на новую версию [Telegram Desktop 7.6.0](https://github.com/telegramdesktop/tdesktop/commit/9c7a5c6e2981217889822d18931b10a25316fadd). Ветка `main` содержит сценарии сборки и патч: изменения AyuGram (базой взят [AyuGram Desktop 7.5.1](https://github.com/AyuGram/AyuGramDesktop/commit/b4ae06c3e4b9831027c863e5dbb0a70fe8b66404)) поверх свежего Telegram Desktop 7.6.0. Поверх AyuGram добавлены история удалённых сообщений с экспортом, устойчивый кэш фильтров в SQLite и менеджер нескольких аккаунтов. Это экспериментальная сборка с личным Telegram API, без цифровой подписи и автообновления. В Windows у BetterGram своё имя, идентификатор приложения и путь по умолчанию в AppData. Оформление включает собственный набор значков BetterGram.
 
 Для BetterGram задайте в [Repository secrets](https://github.com/MFC001-dev/BetterGram-Desktop/settings/secrets/actions) значения `TELEGRAM_API_ID` и `TELEGRAM_API_HASH`. Тестовый API отключён. Сборка прерывается при отсутствии ключей, некорректном формате, несовпадении параметров CMake или отсутствии API Hash в EXE. Проверка не выполняет вход в Telegram. В базовой сборке Telegram для проверки библиотек используются прежние тестовые параметры.
 
@@ -8,25 +8,26 @@ BetterGram — это клон [AyuGram Desktop](https://github.com/AyuGram/AyuG
 
 ## Портативная версия
 
-После успешного запуска с параметром публикации готовый ZIP доступен в [Releases](https://github.com/MFC001-dev/BetterGram-Desktop/releases). Выберите файл с именем `BetterGram-7.5.4-win-x64-номер.zip`. Сверьте SHA-256 с описанием сборки и распакуйте архив целиком. В корне ZIP находятся только `BetterGram.exe` и `modules`. Для запуска распакуйте оба элемента в одну новую папку. Лицензии находятся в `modules/licenses`. Манифесты проверки доступны отдельно в артефактах Actions. Папка `modules/x64` содержит `TelegramWidgetHelper.exe` из этой же сборки и `d3d/d3dcompiler_47.dll`. Не заменяйте их файлами от другого клиента.
+После успешного запуска с параметром публикации готовый ZIP доступен в [Releases](https://github.com/MFC001-dev/BetterGram-Desktop/releases). Выберите файл с именем `BetterGram-7.6.0-win-x64-номер.zip`. Сверьте SHA-256 с описанием сборки и распакуйте архив целиком. В корне ZIP находятся только `BetterGram.exe` и `modules`. Для запуска распакуйте оба элемента в одну новую папку. Лицензии находятся в `modules/licenses`. Манифесты проверки доступны отдельно в артефактах Actions. Папка `modules/x64` содержит `TelegramWidgetHelper.exe` из этой же сборки и `d3d/d3dcompiler_47.dll`. Не заменяйте их файлами от другого клиента.
 
 ## Где смотреть результат
 
 1. В [Telegram x64](https://github.com/MFC001-dev/BetterGram-Desktop/actions/workflows/telegram.yml) собирается исходный Telegram. После успешной сборки сохраняются `Telegram.exe`, манифест `libraries.sha256`, список подмодулей, идентификатор исходников и файл `SHA256SUMS`. Кэш GitHub Actions хранит папки `ThirdParty` и `Libraries/win64`.
-2. После успеха запускается [BetterGram x64](https://github.com/MFC001-dev/BetterGram-Desktop/actions/workflows/ayugram.yml). Задание сверяет артефакт первой сборки и создаёт ветки `telegram-7.5.4` и `desktop`. Обе используют сценарии этого репозитория. Разницу исходников можно посмотреть в [сравнении веток](https://github.com/MFC001-dev/BetterGram-Desktop/compare/telegram-7.5.4...desktop).
+2. После успеха запускается [BetterGram x64](https://github.com/MFC001-dev/BetterGram-Desktop/actions/workflows/ayugram.yml). Задание сверяет артефакт первой сборки и создаёт ветки `telegram-7.6.0` и `desktop`. Обе используют сценарии этого репозитория. Разницу исходников можно посмотреть в [сравнении веток](https://github.com/MFC001-dev/BetterGram-Desktop/compare/telegram-7.6.0...desktop).
 3. Windows-раннер восстанавливает кэш с тем же ключом, сверяет версию MSVC и SDK и заново считает SHA-256 всех файлов .lib, .dll и .a в `Libraries/win64`. При отличии состава или хешей сборка останавливается. Отдельные компоненты AyuGram, включая ICU и SQLite, собираются из исходников клиента.
-4. Внизу страницы **успешного** запуска в разделе Artifacts доступен архив `BetterGram-7.5.4-x64-debug`. Срок хранения артефактов составляет 14 дней. Для проверки распакуйте архив и выполните `sha256sum -c SHA256SUMS` в Git Bash.
+4. Внизу страницы **успешного** запуска в разделе Artifacts доступен архив `BetterGram-7.6.0-x64-debug`. Срок хранения артефактов составляет 14 дней. Для проверки распакуйте архив и выполните `sha256sum -c SHA256SUMS` в Git Bash.
 
 Обе сборки используют Debug, Visual Studio, MSVC 14.44, Windows SDK 10.0.26100.0, Qt 6.12.1 и Ninja Multi-Config. Для тестов используйте отдельную папку профиля. Не подменяйте установленный Telegram и не переносите рабочий каталог tdata до проверки на тестовом аккаунте.
 
 ## Источники и повторная сборка
 
-В `sources.lock` записаны четыре исходных коммита. Библиотека `Telegram/lib_ui` включена в дерево целиком. В ней совмещены [изменения Telegram](https://github.com/desktop-app/lib_ui/commit/606f5420a4c305547ad892b9377e0420fc7482c4) и [доработки AyuGram](https://github.com/AyuGram/lib_ui/commit/f8575be0fc458cd7d70161c74c34070af7286754). Остальные 38 подмодулей фиксируются в Git. Файлы LICENSE и LEGAL сохраняются в ветках с исходниками.
+В `sources.lock` закреплены исходные ревизии. Историческая цепочка патчей строит порт 7.5.4, затем `telegram-760-port.patch.gz` переносит его на 7.6.0. В дереве исходников размещены объединённые `lib_ui` и `lib_tl`, остальные подмодули закреплены Git. Файлы LICENSE и LEGAL сохранены.
 
 Для проверки патча в локальном клоне ветки main выполните в Git Bash на Linux или Windows
 
 ```bash
-git fetch --depth=1 --no-tags https://github.com/telegramdesktop/tdesktop.git be80088b699f1e9e3f1a1c1f9cc7302d97978441
+git fetch --depth=1 --no-tags https://github.com/telegramdesktop/tdesktop.git \
+  9c7a5c6e2981217889822d18931b10a25316fadd be80088b699f1e9e3f1a1c1f9cc7302d97978441
 python3 assemble.py
 ```
 
