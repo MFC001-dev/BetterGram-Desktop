@@ -369,7 +369,7 @@ void NewsFeed::requestAds(Fn<void(Data::SponsoredForNews&&)> done) {
 	if (_adsRequestId || !_query.isEmpty()) {
 		return;
 	} else if (AyuSettings::getInstance().disableAds()) {
-		_adsFinished = true;
+		done(Data::SponsoredForNews());
 		return;
 	}
 	using Flag = MTPfeed_getSponsoredMessages::Flag;
