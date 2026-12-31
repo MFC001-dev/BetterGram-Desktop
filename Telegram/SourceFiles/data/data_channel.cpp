@@ -145,10 +145,8 @@ void ChannelData::setName(
 	if (settings.filterZalgo()) {
 		filteredName = filterZalgo(filteredName);
 	}
-	updateNameDelayed(
-		filteredName.isEmpty() ? name() : filteredName,
-		{},
-		newUsername);
+	const auto single = TextUtilities::SingleLine(filteredName);
+	updateNameDelayed(single.isEmpty() ? name() : single, {}, newUsername);
 }
 
 void ChannelData::setUsername(const QString &username) {
@@ -211,6 +209,7 @@ void ChannelData::setFlags(ChannelDataFlags which) {
 	const auto wasParticipant = amParticipant();
 	if ((diff & Flag::MonoforumAdmin) && (which & Flag::MonoforumAdmin)) {
 		mgInfo->ensureMonoforum(this);
+		session().local().clearPeerTrustedPayForMessage(id);
 	} else if ((diff & Flag::Forum) && (which & Flag::Forum)) {
 		mgInfo->ensureForum(this);
 	}
@@ -1289,6 +1288,14 @@ void ChannelData::updateLevelHint(int levelHint) {
 	_levelHint = levelHint;
 }
 
+MsgId ChannelData::pinnedMsgIdHint() const {
+	return _pinnedMsgIdHint;
+}
+
+void ChannelData::updatePinnedMsgIdHint(MsgId pinnedMsgIdHint) {
+	_pinnedMsgIdHint = pinnedMsgIdHint;
+}
+
 TimeId ChannelData::subscriptionUntilDate() const {
 	return _subscriptionUntilDate;
 }
@@ -1489,6 +1496,7 @@ void ApplyChannelUpdate(
 	if (const auto pinned = update.vpinned_msg_id()) {
 		SetTopPinnedMessageId(channel, pinned->v);
 	}
+	channel->updatePinnedMsgIdHint(update.vpinned_msg_id().value_or_empty());
 	if (channel->isMegagroup()) {
 		auto commands = ranges::views::all(
 			update.vbot_info().v
